@@ -1,0 +1,57 @@
+# AI Token Ranking for Orca
+
+![AI Token Ranking](assets/cover.png)
+
+## Install
+
+In Orca, open Settings → Plugins and search for **AI Token Ranking**, or run:
+
+```sh
+orca plugin install quddlr9015/ai-token-ranking
+```
+
+The plugin runs a worker with your user account's access (to read AI tool logs and git history), so Orca asks you to approve it once.
+
+## What it does
+
+AI token usage, estimated cost and leaderboards in Orca, for every model maker: Claude, GPT, Gemini, Grok, DeepSeek, Qwen, Kimi, GLM, Mistral, Llama and others. It reads the logs of Claude Code, Codex, OpenCode, Gemini CLI and Qwen Code; a model counts under its maker whichever tool ran it. It uses the same Token Rank server and GitHub sign-in as Bellwether for Herdr, so both clients count as one account and one machine.
+
+- **Status bar**: today's tokens, estimated cost, this week's rank and the tokens left to pass the person above you. Clicking it rescans and uploads.
+- **Notifications**: when someone passes you, when you pass someone, and when you use an AI for the first time this month. They can be turned off in Settings.
+- **AI explorer**: how many of the ten AI makers you used this month, with a rank from Starter to Master.
+- **Usage tab**: today, this week and this month, the last 30 days stacked by AI, each AI's share and this month's top models.
+- **Ranking tab**: daily, weekly and monthly boards for all models or one maker, by tokens or (all models) by commits, with rank changes and earlier periods.
+- **Countries** (in the Ranking tab): a flat world map (Equal Earth) shaded by usage in five steps, or coloured by the AI each country uses most. Clicking a country or its row opens a card with its tokens, cost, per-member usage and split by AI; the country ranking follows. Small countries and city-states are shown as dots. The map zooms with Cmd/Ctrl + scroll, a trackpad pinch, a double-click or its + and − buttons, and pans by dragging; picking a country from the ranking zooms to it. Needs the ranking server's `/v1/countries`.
+- **Settings tab**: GitHub sign-in, leaderboard visibility, commit sharing, sign out and data deletion.
+
+The panel follows Orca's language (Korean or English).
+
+Nothing leaves the machine until you sign in. After that the worker uploads, every 10 minutes, per-UTC-day model token counts, hashed commit ids and a machine id. Today and yesterday are always sent; older days only when they changed.
+
+## Sharing with the Herdr mod
+
+- The machine id in `~/.local/state/herdr-token-rank/device_id` is reused, so the server does not count this machine twice.
+- A first scan starts from the Herdr ledger instead of rereading every log.
+- If Herdr is signed in, its session is used until you sign in here. Signing out here stops using it without signing Herdr out.
+
+## Develop
+
+```sh
+orca plugin validate .
+orca plugin dev load . --approve <fingerprint>
+orca plugin shot local.ai-token-ranking --panel ai-token-ranking
+orca plugin shot local.ai-token-ranking --status-bar
+```
+
+The panel is plain HTML, CSS and JavaScript in `panel/` (no build step; d3-geo, topojson-client and the Natural Earth 1:110m world map are vendored in `panel/vendor/`, see its LICENSES.md) and asks the worker (`src/worker.ts`) for everything through `orca.plugin.request`. Colours follow Orca's `--orca-*` theme variables, so it reads in light and dark themes.
+
+State lives in `~/.local/state/ai-token-ranking/ledger.json`; the session token is in the plugin's encrypted secrets.
+
+
+
+
+
+
+Prices come from the ranking server's table (Claude, GPT, Gemini, Grok, Kimi, GLM, DeepSeek). Makers without prices there (Qwen, Mistral, Llama, other) count tokens at no cost. Rows from OpenCode, Gemini CLI and Qwen Code are uploaded only to a server whose `/v1/health` lists those tools.
+
+

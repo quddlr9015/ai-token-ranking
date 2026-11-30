@@ -1,0 +1,139 @@
+// The panel <-> worker contract, declared once: panel/app.js and src/worker.ts both read it.
+import type { Maker } from './pricing'
+
+export type { Maker }
+export type Period = 'day' | 'week' | 'month'
+/** A leaderboard: every model, or one maker's. */
+export type Family = 'all' | Maker
+export type Metric = 'tokens' | 'commits'
+
+export type Totals = { tokens: number; cost: number; commits: number }
+
+export type FamilyUsage = { tokens: number; cost: number }
+/** Usage per maker; makers without usage are left out. */
+export type FamilySplit = Partial<Record<Maker, FamilyUsage>>
+export type DayUsage = { day: string; families: FamilySplit }
+
+export type ModelUsage = { model: string; family: Maker; tokens: number; cost: number }
+
+export type Account = {
+  login: string
+  avatarUrl: string | null
+  listed: boolean
+  shareCommits: boolean
+  /** Whether the account counts toward its country's totals. */
+  shareCountry: boolean
+  /** ISO 3166-1 alpha-2 code the server recorded from the latest upload, or null. */
+  country: string | null
+  /** Signed in through the Herdr mod's session on this machine. */
+  viaHerdr: boolean
+}
+
+export type Overview = {
+  /** Null until the first scan finishes. */
+  scannedAt: number | null
+  scanning: boolean
+  /** Log files still waiting to be read; a large first history takes several runs. */
+  pendingFiles: number
+  /** The last scan or upload failure, shown instead of numbers it could not produce. */
+  error: string | null
+  today: Totals
+  week: Totals
+  month: Totals
+  /** The last 30 UTC days. */
+  last30: Totals
+  /** The last 30 UTC days, oldest first, split by family. */
+  recent: DayUsage[]
+  /** The most used models over the last 30 days. */
+  topModels: ModelUsage[]
+  /** Each maker's share of the last 30 days, most used first. */
+  mix: (FamilyUsage & { family: Maker })[]
+  account: Account | null
+  /** This week's rank on the all-models token board, once signed in. */
+  weekRank: number | null
+  rival: Rival | null
+  explorer: Explorer
+  /** Whether rank changes and newly used AIs raise a desktop notification. */
+  alerts: boolean
+  uploadedAt: number | null
+  /** Set while the GitHub sign-in is waiting for the code to be entered. */
+  signIn: { userCode: string; url: string } | null
+}
+
+/** The person just above and just below on this week's all-model token board. */
+export type Rival = {
+  rank: number
+  /** Tokens still needed to pass the person above. */
+  above: { login: string; gap: number } | null
+  /** Tokens the person below is behind. */
+  below: { login: string; gap: number } | null
+}
+
+/** The AI makers used this month (other excluded), out of the named ones. */
+export type Explorer = { used: Maker[]; total: number }
+
+export type BoardQuery = { period: Period; family: Family; metric: Metric; date?: string }
+
+export type BoardEntry = {
+  rank: number
+  previousRank: number | null
+  login: string
+  tokens: number
+  cost: number
+  commits: number
+}
+
+export type Board = {
+  periodFrom: string
+  periodTo: string
+  participants: number
+  entries: BoardEntry[]
+  mine: { rank: number | null; tokens: number; cost: number; commits: number } | null
+}
+
+export type CountryEntry = {
+  rank: number
+  /** ISO 3166-1 alpha-2. */
+  country: string
+  members: number
+  tokens: number
+  cost: number
+  families: FamilySplit
+}
+
+export type CountryBoard = {
+  periodFrom: string
+  periodTo: string
+  /** Countries with fewer public members than this are not listed. */
+  minMembers: number
+  countries: CountryEntry[]
+}
+
+declare module 'orca' {
+  interface PluginRequests {
+    /** What the worker already knows. */
+    'overview.get': { output: Overview }
+    /** Scans the logs again and uploads when signed in. */
+    'overview.refresh': { output: Overview }
+    'board.get': { input: BoardQuery; output: Board }
+    /** Usage summed per country, with the Claude/Codex split. */
+    'countries.get': { input: { period: Period; date?: string }; output: CountryBoard }
+    /** Starts GitHub's device flow and answers the code to enter. */
+    'auth.start': { output: Overview }
+    'auth.cancel': { output: Overview }
+    'auth.signOut': { output: Overview }
+    'account.set': { input: { listed?: boolean; shareCommits?: boolean; shareCountry?: boolean }; output: Overview }
+    'account.delete': { output: Overview }
+    'alerts.set': { input: { on: boolean }; output: Overview }
+  }
+  interface PluginPanelEvents {
+    /** Posted to every open panel when the overview changed. */
+    'overview.changed': Overview
+  }
+}
+
+
+
+
+
+

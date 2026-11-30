@@ -1,0 +1,74 @@
+{
+  "manifestVersion": 2,
+  "id": "ai-token-ranking",
+  "publisher": "quddlr9015",
+  "name": "AI Token Ranking",
+  "version": "1.0.0",
+  "description": "Token usage, cost and leaderboards for every AI you code with (Claude, GPT, Gemini, Grok, DeepSeek, Qwen and more), by person and by country on a world map. Reads Claude Code, Codex, OpenCode, Gemini CLI and Qwen Code logs.",
+  "license": "MIT",
+  "repository": "https://github.com/quddlr9015/ai-token-ranking",
+  "icon": "assets/icon.png",
+  "cover": {
+    "path": "assets/cover.png",
+    "alt": "AI Token Ranking: usage by AI and a world map of usage by country"
+  },
+  "screenshots": [
+    {
+      "path": "assets/screenshot-usage.png",
+      "alt": "Usage tab with cost, a 30-day chart by AI, the AI mix and top models",
+      "caption": "See where your tokens go"
+    },
+    {
+      "path": "assets/screenshot-ranking.png",
+      "alt": "Leaderboard with a podium, rank changes and the gap to the person above",
+      "caption": "Climb the leaderboard"
+    },
+    {
+      "path": "assets/screenshot-countries.png",
+      "alt": "World map coloured by each country's top AI, with the country ranking",
+      "caption": "Every country, every AI"
+    }
+  ],
+  "engines": {
+    "orca": ">=1.4.248"
+  },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker.ts",
+  "contributes": {
+    "panels": [
+      {
+        "id": "ai-token-ranking",
+        "title": "AI Token Ranking",
+        "icon": "bar-chart-3",
+        "entry": "panel/index.html"
+      }
+    ],
+    "commands": [
+      {
+        "id": "ai-token-ranking.refresh",
+        "title": "AI Token Ranking: Refresh usage"
+      }
+    ],
+    "statusBarItems": [
+      {
+        "id": "today",
+        "text": "…",
+        "icon": "bar-chart-3",
+        "tooltip": "AI Token Ranking",
+        "command": "ai-token-ranking.refresh"
+      }
+    ]
+  },
+  "capabilities": [
+    {
+      "kind": "storage:own"
+    },
+    {
+      "kind": "secrets:own"
+    },
+    {
+      "kind": "notifications:show"
+    }
+  ]
+}
