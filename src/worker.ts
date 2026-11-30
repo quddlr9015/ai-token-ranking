@@ -46,7 +46,90 @@ const utcDay = (ms: number) => new Date(ms).toISOString().slice(0, 10)
 const emptyTotals = (): Totals => ({ tokens: 0, cost: 0, commits: 0 })
 const message = (failure: unknown) => (failure instanceof Error ? failure.message : String(failure))
 const compact = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 })
-const korean = Intl.DateTimeFormat().resolvedOptions().locale.startsWith('ko')
+/** The few lines the worker writes itself (status bar tooltip, notifications), in the panel's languages. */
+type WorkerText = {
+  today: (tokens: string, cost: string) => string
+  weekRank: (rank: number) => string
+  chase: (login: string, gap: string) => string
+  clickToRefresh: string
+  upTitle: (rank: number) => string
+  passedBody: (login: string) => string
+  movedUp: string
+  someone: string
+  passedYouTitle: (login: string) => string
+  passedYouBody: (rank: number, gap: string) => string
+  newAiTitle: (label: string) => string
+  newAiBody: (count: number) => string
+}
+const WORKER_TEXT: Record<string, WorkerText> = {
+  en: {
+    today: (tokens, cost) => 'Today ' + tokens + ' tokens, ' + cost + ' estimated', weekRank: (rank) => '#' + rank + ' this week',
+    chase: (login, gap) => gap + ' to pass ' + login, clickToRefresh: 'click to refresh',
+    upTitle: (rank) => 'Up to #' + rank + ' this week', passedBody: (login) => 'You passed ' + login + '.', movedUp: 'You moved up.',
+    someone: 'Someone', passedYouTitle: (login) => login + ' passed you', passedYouBody: (rank, gap) => 'You are #' + rank + ', ' + gap + ' tokens behind.',
+    newAiTitle: (label) => 'New AI: ' + label, newAiBody: (count) => 'Your AI number ' + count + ' this month.'
+  },
+  ko: {
+    today: (tokens, cost) => '오늘 ' + tokens + ' 토큰, 추정 ' + cost, weekRank: (rank) => '이번 주 ' + rank + '위',
+    chase: (login, gap) => login + '님까지 ' + gap, clickToRefresh: '누르면 새로고침',
+    upTitle: (rank) => '이번 주 ' + rank + '위로 올라섰어요', passedBody: (login) => login + '님을 추월했어요.', movedUp: '순위가 올랐어요.',
+    someone: '누군가', passedYouTitle: (login) => login + '님이 나를 추월했어요', passedYouBody: (rank, gap) => '지금 ' + rank + '위, ' + gap + ' 토큰 차이예요.',
+    newAiTitle: (label) => '새 AI 발견: ' + label, newAiBody: (count) => '이번 달 ' + count + '번째로 써 본 AI예요.'
+  },
+  ja: {
+    today: (tokens, cost) => '今日 ' + tokens + ' トークン、推定 ' + cost, weekRank: (rank) => '今週 ' + rank + ' 位',
+    chase: (login, gap) => login + ' まであと ' + gap, clickToRefresh: 'クリックで更新',
+    upTitle: (rank) => '今週 ' + rank + ' 位に上がりました', passedBody: (login) => login + ' を抜きました。', movedUp: '順位が上がりました。',
+    someone: '誰か', passedYouTitle: (login) => login + ' に抜かれました', passedYouBody: (rank, gap) => '現在 ' + rank + ' 位、差は ' + gap + ' トークンです。',
+    newAiTitle: (label) => '新しい AI: ' + label, newAiBody: (count) => '今月 ' + count + ' 個目の AI です。'
+  },
+  'zh-Hans': {
+    today: (tokens, cost) => '今天 ' + tokens + ' tokens，约 ' + cost, weekRank: (rank) => '本周第 ' + rank + ' 名',
+    chase: (login, gap) => '距离 ' + login + ' 还差 ' + gap, clickToRefresh: '点击刷新',
+    upTitle: (rank) => '本周升到第 ' + rank + ' 名', passedBody: (login) => '你超过了 ' + login + '。', movedUp: '你的名次上升了。',
+    someone: '有人', passedYouTitle: (login) => login + ' 超过了你', passedYouBody: (rank, gap) => '你现在第 ' + rank + ' 名，相差 ' + gap + ' tokens。',
+    newAiTitle: (label) => '新 AI：' + label, newAiBody: (count) => '这是你本月用的第 ' + count + ' 个 AI。'
+  },
+  'zh-Hant': {
+    today: (tokens, cost) => '今天 ' + tokens + ' tokens，約 ' + cost, weekRank: (rank) => '本週第 ' + rank + ' 名',
+    chase: (login, gap) => '距離 ' + login + ' 還差 ' + gap, clickToRefresh: '點擊重新整理',
+    upTitle: (rank) => '本週升到第 ' + rank + ' 名', passedBody: (login) => '你超過了 ' + login + '。', movedUp: '你的名次上升了。',
+    someone: '有人', passedYouTitle: (login) => login + ' 超過了你', passedYouBody: (rank, gap) => '你現在第 ' + rank + ' 名，相差 ' + gap + ' tokens。',
+    newAiTitle: (label) => '新 AI：' + label, newAiBody: (count) => '這是你本月用的第 ' + count + ' 個 AI。'
+  },
+  es: {
+    today: (tokens, cost) => 'Hoy ' + tokens + ' tokens, ' + cost + ' estimados', weekRank: (rank) => '#' + rank + ' esta semana',
+    chase: (login, gap) => gap + ' para pasar a ' + login, clickToRefresh: 'haz clic para actualizar',
+    upTitle: (rank) => 'Subes al #' + rank + ' esta semana', passedBody: (login) => 'Has pasado a ' + login + '.', movedUp: 'Has subido.',
+    someone: 'Alguien', passedYouTitle: (login) => login + ' te ha pasado', passedYouBody: (rank, gap) => 'Vas #' + rank + ', a ' + gap + ' tokens.',
+    newAiTitle: (label) => 'Nueva IA: ' + label, newAiBody: (count) => 'Tu IA número ' + count + ' este mes.'
+  },
+  fr: {
+    today: (tokens, cost) => "Aujourd'hui " + tokens + ' tokens, ' + cost + ' estimés', weekRank: (rank) => 'n° ' + rank + ' cette semaine',
+    chase: (login, gap) => gap + ' pour dépasser ' + login, clickToRefresh: 'cliquer pour actualiser',
+    upTitle: (rank) => 'Vous passez n° ' + rank + ' cette semaine', passedBody: (login) => 'Vous avez dépassé ' + login + '.', movedUp: 'Vous montez au classement.',
+    someone: "Quelqu'un", passedYouTitle: (login) => login + ' vous a dépassé', passedYouBody: (rank, gap) => 'Vous êtes n° ' + rank + ', à ' + gap + ' tokens.',
+    newAiTitle: (label) => 'Nouvelle IA : ' + label, newAiBody: (count) => 'Votre IA n° ' + count + ' ce mois-ci.'
+  },
+  de: {
+    today: (tokens, cost) => 'Heute ' + tokens + ' Tokens, ' + cost + ' geschätzt', weekRank: (rank) => 'Platz ' + rank + ' diese Woche',
+    chase: (login, gap) => 'noch ' + gap + ' bis ' + login, clickToRefresh: 'klicken zum Aktualisieren',
+    upTitle: (rank) => 'Diese Woche auf Platz ' + rank, passedBody: (login) => 'Du hast ' + login + ' überholt.', movedUp: 'Du bist aufgestiegen.',
+    someone: 'Jemand', passedYouTitle: (login) => login + ' hat dich überholt', passedYouBody: (rank, gap) => 'Du bist auf Platz ' + rank + ', ' + gap + ' Tokens dahinter.',
+    newAiTitle: (label) => 'Neue KI: ' + label, newAiBody: (count) => 'Deine KI Nummer ' + count + ' diesen Monat.'
+  }
+}
+/** Language the panel last chose (it tells the worker); before that, the worker's own locale. */
+const LANGUAGE_KEY = 'language'
+/** The offered language for a BCP 47 tag, as panel/strings.js picks it. */
+function matchLanguage(tag: string): string {
+  const lower = tag.toLowerCase()
+  if (lower.startsWith('zh')) return /hant|-tw|-hk|-mo/.test(lower) ? 'zh-Hant' : 'zh-Hans'
+  const base = lower.split('-')[0] ?? 'en'
+  return WORKER_TEXT[base] ? base : 'en'
+}
+/** How many uploaded or GitHub pictures the worker keeps in memory as data URLs. */
+const MAX_CACHED_AVATARS = 300
 const MAKER_LABELS: Record<Maker, string> = {
   claude: 'Claude', gpt: 'GPT', gemini: 'Gemini', grok: 'Grok', deepseek: 'DeepSeek', qwen: 'Qwen',
   kimi: 'Kimi', glm: 'GLM', mistral: 'Mistral', llama: 'Llama', other: 'Other'
@@ -70,6 +153,8 @@ export default function activate(orca: OrcaWorkerApi): void {
   let weekTokens = 0
   let rival: Rival | null = null
   let alerts = true
+  let text: WorkerText = WORKER_TEXT[matchLanguage(Intl.DateTimeFormat().resolvedOptions().locale)]!
+  const avatarCache = new Map<string, string>()
   let uploadedAt: number | null = null
   let deviceFlow: DeviceFlow | null = null
 
@@ -101,8 +186,11 @@ export default function activate(orca: OrcaWorkerApi): void {
 
   async function loadAccount(sessionToken: string): Promise<void> {
     const me = await request<Standing & {
-      user: { login: string; avatar_url: string | null; country?: string | null }
-      settings: { listed: boolean; share_commits: boolean; share_country?: boolean; show_flag?: boolean }
+      user: { login: string; avatar_url: string | null; github_avatar_url?: string | null; country?: string | null }
+      settings: {
+        listed: boolean; share_commits: boolean; share_country?: boolean; show_flag?: boolean
+        avatar?: 'github' | 'custom' | 'initials'; has_custom_avatar?: boolean
+      }
     }>('GET', '/v1/me?period=week&metric=tokens', { token: sessionToken })
     account = {
       login: me.user.login,
@@ -112,6 +200,9 @@ export default function activate(orca: OrcaWorkerApi): void {
       // Servers older than the country board answer neither field.
       shareCountry: me.settings.share_country ?? true,
       showFlag: me.settings.show_flag ?? false,
+      avatarChoice: me.settings.avatar ?? 'github',
+      hasCustomAvatar: me.settings.has_custom_avatar ?? false,
+      githubAvatarUrl: me.user.github_avatar_url ?? me.user.avatar_url,
       country: me.user.country ?? null,
       viaHerdr: (await orca.secrets.get(TOKEN_KEY)) === null
     }
@@ -151,19 +242,11 @@ export default function activate(orca: OrcaWorkerApi): void {
     await orca.storage.set(RIVAL_KEY, { week, rank: current.rank, above: current.above?.login ?? null })
     if (!seen || seen.week !== week || seen.rank === current.rank) return
     if (current.rank < seen.rank) {
-      const passed = seen.above
-      notify(
-        korean ? '이번 주 ' + current.rank + '위로 올라섰어요' : 'Up to #' + current.rank + ' this week',
-        korean ? (passed ? passed + '님을 추월했어요.' : '순위가 올랐어요.') : (passed ? 'You passed ' + passed + '.' : 'You moved up.')
-      )
+      notify(text.upTitle(current.rank), seen.above ? text.passedBody(seen.above) : text.movedUp)
       return
     }
-    const passer = current.above?.login ?? (korean ? '누군가' : 'Someone')
-    const gap = compact.format(current.above?.gap ?? 0)
-    notify(
-      korean ? passer + '님이 나를 추월했어요' : passer + ' passed you',
-      korean ? '지금 ' + current.rank + '위, ' + gap + ' 토큰 차이예요.' : 'You are #' + current.rank + ', ' + gap + ' tokens behind.'
-    )
+    const passer = current.above?.login ?? text.someone
+    notify(text.passedYouTitle(passer), text.passedYouBody(current.rank, compact.format(current.above?.gap ?? 0)))
   }
 
   /** The named makers used this month, from the local scan. */
@@ -185,10 +268,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     if (!seen || seen.month !== month) return
     for (const maker of explorer.used.filter((item) => !seen.used.includes(item))) {
       const label = MAKER_LABELS[maker]
-      notify(
-        korean ? '새 AI 발견: ' + label : 'New AI: ' + label,
-        korean ? '이번 달 ' + explorer.used.length + '번째로 써 본 AI예요.' : 'Your AI number ' + explorer.used.length + ' this month.'
-      )
+      notify(text.newAiTitle(label), text.newAiBody(explorer.used.length))
     }
   }
 
@@ -279,12 +359,12 @@ export default function activate(orca: OrcaWorkerApi): void {
     const parts = [compact.format(current.today.tokens), '$' + current.today.cost.toFixed(2)]
     if (current.weekRank) parts.push('#' + current.weekRank + (current.rival?.above ? ' ▲' + compact.format(current.rival.above.gap) : ''))
     const above = current.rival?.above
-    const chase = above
-      ? (korean ? ' · ' + above.login + '님까지 ' + compact.format(above.gap) : ' · ' + compact.format(above.gap) + ' to pass ' + above.login)
-      : ''
-    const tooltip = korean
-      ? '오늘 ' + parts[0] + ' 토큰, 추정 ' + parts[1] + (current.weekRank ? ' · 이번 주 ' + current.weekRank + '위' : '') + chase + ' · 누르면 새로고침'
-      : 'Today ' + parts[0] + ' tokens, ' + parts[1] + ' estimated' + (current.weekRank ? ' · #' + current.weekRank + ' this week' : '') + chase + ' · click to refresh'
+    const tooltip = [
+      text.today(parts[0]!, parts[1]!),
+      current.weekRank ? text.weekRank(current.weekRank) : '',
+      above ? text.chase(above.login, compact.format(above.gap)) : '',
+      text.clickToRefresh
+    ].filter(Boolean).join(' · ')
     await orca.host
       .call('statusBar.update', {
         id: STATUS_ITEM,
@@ -417,7 +497,10 @@ export default function activate(orca: OrcaWorkerApi): void {
     const query = new URLSearchParams({ period, family: family === 'gpt' ? 'codex' : family, metric })
     if (date) query.set('date', date)
     const sessionToken = await token()
-    type Entry = { rank: number; previous_rank: number | null; login: string; country?: string | null; tokens: number; cost_usd: number; commits: number }
+    type Entry = {
+      rank: number; previous_rank: number | null; login: string; avatar_url: string | null; country?: string | null
+      tokens: number; cost_usd: number; commits: number
+    }
     const [board, mine] = await Promise.all([
       request<{ period: { from: string; to: string }; participants: number; entries: Entry[] }>('GET', '/v1/leaderboard?' + query),
       sessionToken
@@ -433,6 +516,7 @@ export default function activate(orca: OrcaWorkerApi): void {
         previousRank: entry.previous_rank,
         login: entry.login,
         country: entry.country ?? null,
+        avatarUrl: entry.avatar_url,
         tokens: entry.tokens,
         cost: entry.cost_usd,
         commits: entry.commits
@@ -527,6 +611,49 @@ export default function activate(orca: OrcaWorkerApi): void {
     return publish()
   })
 
+  orca.panels.handle('language.set', async ({ language }: { language: string }) => {
+    text = WORKER_TEXT[matchLanguage(language)]!
+    await orca.storage.set(LANGUAGE_KEY, language)
+    publish()
+    return null
+  })
+
+  orca.panels.handle('avatar.set', async ({ choice }: { choice: 'github' | 'custom' | 'initials' }) => {
+    const sessionToken = await signedIn()
+    await request('PATCH', '/v1/me', { token: sessionToken, body: { avatar: choice } })
+    await loadAccount(sessionToken)
+    return publish()
+  })
+
+  orca.panels.handle('avatar.upload', async ({ image }: { image: string }) => {
+    const sessionToken = await signedIn()
+    await request('PUT', '/v1/me/avatar', { token: sessionToken, body: { image } })
+    await loadAccount(sessionToken)
+    return publish()
+  })
+
+  /** Fetches each picture once; GitHub avatars are asked for at 96 px, which is plenty for the panel. */
+  orca.panels.handle('avatars.get', async ({ urls }: { urls: string[] }) => {
+    const answer: Record<string, string> = {}
+    await Promise.all(urls.slice(0, 120).map(async (url) => {
+      if (!/^https:\/\//.test(url)) return
+      let dataUrl = avatarCache.get(url)
+      if (!dataUrl) {
+        const sized = url.startsWith('https://avatars.githubusercontent.com/') ? url + (url.includes('?') ? '&' : '?') + 's=96' : url
+        const response = await fetch(sized).catch(() => null)
+        const type = response?.headers.get('content-type') ?? ''
+        if (!response?.ok || !type.startsWith('image/')) return
+        const bytes = Buffer.from(await response.arrayBuffer())
+        if (bytes.byteLength > 256 * 1024) return
+        dataUrl = 'data:' + type.split(';')[0] + ';base64,' + bytes.toString('base64')
+        if (avatarCache.size >= MAX_CACHED_AVATARS) avatarCache.delete(avatarCache.keys().next().value!)
+        avatarCache.set(url, dataUrl)
+      }
+      answer[url] = dataUrl
+    }))
+    return answer
+  })
+
   orca.panels.handle('alerts.set', async ({ on }: { on: boolean }) => {
     alerts = on
     await orca.storage.set(ALERTS_KEY, on)
@@ -541,6 +668,8 @@ export default function activate(orca: OrcaWorkerApi): void {
 
   void (async () => {
     alerts = (await orca.storage.get(ALERTS_KEY)) !== false
+    const language = await orca.storage.get(LANGUAGE_KEY)
+    if (typeof language === 'string') text = WORKER_TEXT[matchLanguage(language)]!
     const last = (await orca.storage.get(LAST_SCAN_KEY)) as { scannedAt: number; result: ScanResult } | null
     if (last) {
       scanResult = last.result
@@ -554,6 +683,7 @@ export default function activate(orca: OrcaWorkerApi): void {
   })()
   setInterval(() => void sync(), AUTO_SYNC_MS)
 }
+
 
 
 

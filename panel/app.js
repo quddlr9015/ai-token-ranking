@@ -2,13 +2,19 @@
 // choices back with orca.plugin.request. The whole panel is redrawn from `state` on each change.
 import { FAMILIES, FAMILY_IDS, familyColor, familyDot, rankSplit, stackBar } from './families.js'
 import { createMap, usageColor, usageStep } from './map.js'
-import { stringsFor } from './strings.js'
+import { LANGUAGES, matchLanguage, stringsFor } from './strings.js'
 
-const t = stringsFor(orca.locale)
+/** The language Orca runs in, used while Settings says "System". */
+const SYSTEM_LANGUAGE = matchLanguage(orca.locale)
+let language = SYSTEM_LANGUAGE
+let t = stringsFor(language)
 /** A family's name; "other" is translated, the rest are brand names. */
 const familyLabel = (family) => (family === 'other' ? t.otherFamily : FAMILIES[family]?.label ?? family)
 const PREFS_KEY = 'panel-prefs'
 const DAY_MS = 24 * 60 * 60 * 1000
+/** Uploaded pictures are squares this many pixels wide, and the server takes at most 64 KB. */
+const AVATAR_SIZE = 128
+const AVATAR_MAX_BYTES = 64 * 1024
 const AVATAR_COLORS = ['#1e8e5a', '#c15f3c', '#a43f86', '#3e4fa8', '#9a4a21', '#5b6676']
 const MEDALS = [
   { color: 'var(--gold)', ink: '#1b1b1e' },
@@ -24,10 +30,14 @@ const state = {
   selectedCountry: null,
   /** A day inside the shown period; null shows the current one. */
   boardDate: null,
-  prefs: { tab: 'usage', scope: 'people', period: 'week', family: 'all', metric: 'tokens', mapLayer: 'usage' },
+  prefs: { tab: 'usage', scope: 'people', period: 'week', family: 'all', metric: 'tokens', mapLayer: 'usage', language: 'system' },
+  /** Pictures as data URLs by their address; the panel cannot load remote images, so the worker fetches them. */
+  avatars: {},
   confirmingDelete: false,
   actionError: null
 }
+/** Picture addresses already asked of the worker, so a failed one is not asked again on every redraw. */
+const requestedAvatars = new Set()
 
 const ICONS = {
   logo: '<path d="M3 3v18h18"/><path d="M7 16v-4"/><path d="M11 16V8"/><path d="M15 16v-6"/><path d="M19 16V5"/>',
@@ -52,16 +62,16 @@ const esc = (value) =>
 const compact = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 })
 const tokens = (value) => compact.format(value)
 const money = (value) => '$' + value.toLocaleString('en', { maximumFractionDigits: value >= 100 ? 0 : 2 })
-const count = (value) => value.toLocaleString(orca.locale)
-const relative = new Intl.RelativeTimeFormat(orca.locale, { numeric: 'auto' })
+const count = (value) => value.toLocaleString(language)
+let relative = new Intl.RelativeTimeFormat(language, { numeric: 'auto' })
 const todayUtc = () => new Date().toISOString().slice(0, 10)
 const shiftDay = (day, days) => new Date(Date.parse(day + 'T00:00:00Z') + days * DAY_MS).toISOString().slice(0, 10)
 const shortDay = (day) =>
-  new Date(day + 'T00:00:00Z').toLocaleDateString(orca.locale, { month: 'short', day: 'numeric', timeZone: 'UTC' })
+  new Date(day + 'T00:00:00Z').toLocaleDateString(language, { month: 'short', day: 'numeric', timeZone: 'UTC' })
 const monthName = (day) =>
-  new Date(day + 'T00:00:00Z').toLocaleDateString(orca.locale, { month: 'long', year: 'numeric', timeZone: 'UTC' })
+  new Date(day + 'T00:00:00Z').toLocaleDateString(language, { month: 'long', year: 'numeric', timeZone: 'UTC' })
 const failureText = (failure) => (failure instanceof Error ? failure.message : String(failure))
-const regionNames = new Intl.DisplayNames([orca.locale], { type: 'region' })
+let regionNames = new Intl.DisplayNames([language], { type: 'region' })
 const countryName = (code) => regionNames.of(code) ?? code
 /** The flag emoji for an ISO 3166-1 alpha-2 code, from its two regional indicator letters. */
 const flag = (code) => String.fromCodePoint(...[...code].map((letter) => 0x1f1a5 + letter.charCodeAt(0)))
@@ -77,11 +87,15 @@ function ago(ms) {
 /** A flag after a login, for accounts that chose to show theirs. */
 const loginFlag = (country) => (country ? '<span class="login-flag" title="' + esc(countryName(country)) + '">' + flag(country) + '</span>' : '')
 
-function avatar(login, size) {
+/** The person's picture once the worker has fetched it, else their initial on a color picked from the login. */
+function avatar(login, size, url = null) {
+  const style = 'width:' + size + 'px;height:' + size + 'px'
+  const picture = url && state.avatars[url]
+  if (picture) return '<img class="avatar" style="' + style + '" src="' + esc(picture) + '" alt="">'
   let hash = 0
   for (const char of login) hash = (hash * 31 + char.charCodeAt(0)) >>> 0
   const color = AVATAR_COLORS[hash % AVATAR_COLORS.length]
-  return '<span class="avatar" style="width:' + size + 'px;height:' + size + 'px;font-size:' + Math.round(size * 0.42) + 'px;background:' + color + '">' + esc(login.slice(0, 1)) + '</span>'
+  return '<span class="avatar" style="' + style + ';font-size:' + Math.round(size * 0.42) + 'px;background:' + color + '">' + esc(login.slice(0, 1)) + '</span>'
 }
 
 /** A row of filter chips that scrolls sideways when it does not fit. */
@@ -91,9 +105,10 @@ function chips(name, options, selected, disabled = false) {
   ).join('') + '</div>'
 }
 
+/** Options are [value, label] pairs; a third item set to true disables that option alone. */
 function segmented(name, options, selected, disabled = false) {
-  return '<div class="segmented" role="group">' + options.map(([value, label]) =>
-    '<button data-action="' + name + '" data-value="' + value + '" aria-pressed="' + (value === selected) + '"' + (disabled ? ' disabled' : '') + '>' + label + '</button>'
+  return '<div class="segmented" role="group">' + options.map(([value, label, off = false]) =>
+    '<button data-action="' + name + '" data-value="' + value + '" aria-pressed="' + (value === selected) + '"' + (disabled || off ? ' disabled' : '') + '>' + label + '</button>'
   ).join('') + '</div>'
 }
 
@@ -176,8 +191,8 @@ function topModels(overview) {
 }
 
 function usageTab(overview) {
-  return '<div class="figures">' + figure(t.today, overview.today) + figure(t.thisWeek, overview.week) + figure(t.thisMonth, overview.month) + '</div>' +
-    '<div class="rule"></div>' + chart(overview.recent, overview.last30, overview.mix) + aiMix(overview.mix) + explorerCard(overview.explorer) + topModels(overview)
+  return '<section class="figures">' + figure(t.today, overview.today) + figure(t.thisWeek, overview.week) + figure(t.thisMonth, overview.month) + '</section>' +
+    chart(overview.recent, overview.last30, overview.mix) + aiMix(overview.mix) + explorerCard(overview.explorer) + topModels(overview)
 }
 
 // ---- Ranking ----
@@ -226,7 +241,7 @@ function meCard(overview, board) {
     ? '<div class="big num">#' + mine.rank + '</div><div class="of">' + t.of(count(board.participants)) + '</div>'
     : '<div class="of">' + t.unranked + '</div>'
   const ownFlag = overview.account.showFlag && overview.account.shareCountry ? loginFlag(overview.account.country) : ''
-  return '<div class="me">' + avatar(login, 40) + '<div class="who"><div class="login">' + esc(login) + ownFlag + '</div><div class="detail num">' + detail + '</div>' + gap + '</div>' +
+  return '<div class="me">' + avatar(login, 40, overview.account.avatarUrl) + '<div class="who"><div class="login">' + esc(login) + ownFlag + '</div><div class="detail num">' + detail + '</div>' + gap + '</div>' +
     '<div class="place">' + place + '</div></div>'
 }
 
@@ -236,7 +251,7 @@ function podium(entries) {
   return '<div class="podium">' + steps.map(({ index, size, base }) => {
     const entry = entries[index]
     const medal = MEDALS[index]
-    return '<div class="step"><span class="ring" style="background:' + medal.color + '">' + avatar(entry.login, size) + '</span>' +
+    return '<div class="step"><span class="ring" style="background:' + medal.color + '">' + avatar(entry.login, size, entry.avatarUrl) + '</span>' +
       '<span class="login">' + esc(entry.login) + loginFlag(entry.country) + '</span><span class="amount num">' + amountOf(entry) + '</span>' +
       '<span class="cost num">' + money(entry.cost) + '</span>' +
       '<span class="base" style="height:' + base + 'px;background:color-mix(in srgb, ' + medal.color + ' 24%, transparent)">' + entry.rank + '</span></div>'
@@ -253,7 +268,7 @@ function change(entry) {
 
 function rows(entries, me) {
   return '<div class="rows">' + entries.map((entry) =>
-    '<div class="row' + (entry.login === me ? ' mine' : '') + '"><span class="place num">' + entry.rank + '</span>' + avatar(entry.login, 22) +
+    '<div class="row' + (entry.login === me ? ' mine' : '') + '"><span class="place num">' + entry.rank + '</span>' + avatar(entry.login, 22, entry.avatarUrl) +
     '<span class="login">' + esc(entry.login) + loginFlag(entry.country) + (entry.login === me ? '<span class="you">' + t.you + '</span>' : '') + '</span>' +
     change(entry) + '<span class="cost num">' + money(entry.cost) + '</span><span class="amount num">' + amountOf(entry) + '</span></div>'
   ).join('') + '</div>'
@@ -306,7 +321,7 @@ function countryRows(countryBoard, mine) {
 function countriesView(overview) {
   const { countryBoard, prefs } = state
   const atCurrent = !countryBoard || countryBoard.periodTo >= todayUtc()
-  const parts = ['<div class="controls"><div class="line">' +
+  const parts = ['<div class="controls bare"><div class="line">' +
     '<div class="period"><button class="icon-button" data-action="prev" aria-label="' + t.previous + '"' + (countryBoard ? '' : ' disabled') + '>' + icon('left', 15) + '</button>' +
     '<span class="label">' + (countryBoard ? periodLabel(countryBoard) : '…') + '</span>' +
     '<button class="icon-button" data-action="next" aria-label="' + t.next + '"' + (atCurrent ? ' disabled' : '') + '>' + icon('right', 15) + '</button></div>' +
@@ -315,7 +330,7 @@ function countriesView(overview) {
   parts.push('<div id="map-slot"></div>')
   if (state.selectedCountry) parts.push(countryDetail(countryBoard, state.selectedCountry))
   if (state.boardError) parts.push(notice(t.boardFailed, state.boardError, 'error'))
-  if (countryBoard) parts.push(countryRows(countryBoard, overview.account?.country), '<div class="muted small">' + t.countriesRule(countryBoard.minMembers) + '</div>')
+  if (countryBoard) parts.push('<section>' + countryRows(countryBoard, overview.account?.country) + '</section>', '<div class="muted small note">' + t.countriesRule(countryBoard.minMembers) + '</div>')
   return parts.join('')
 }
 
@@ -326,25 +341,26 @@ function rankingTab(overview) {
   const byCommits = prefs.metric === 'commits'
   const parts = ['<div class="scope">' + scope + '</div>']
   if (!overview.account) parts.push(signInCard(overview))
-  else if (board) parts.push(meCard(overview, board), '<div class="rule"></div>')
+  else if (board) parts.push('<section>' + meCard(overview, board) + '</section>')
 
   const atCurrent = !board || board.periodTo >= todayUtc()
   const families = [['all', t.all], ...FAMILY_IDS.map((family) => [family, familyDot(family) + familyLabel(family)])]
-  parts.push('<div class="controls">' + chips('family', families, byCommits ? 'all' : prefs.family, byCommits) +
+  const boardParts = ['<div class="controls">' + chips('family', families, byCommits ? 'all' : prefs.family, byCommits) +
     '<div class="line">' + segmented('period', [['day', t.day], ['week', t.week], ['month', t.month]], prefs.period) +
     segmented('metric', [['tokens', t.tokens], ['commits', t.commits]], prefs.metric) + '</div>' +
     '<div class="line"><div class="period"><button class="icon-button" data-action="prev" aria-label="' + t.previous + '"' + (board ? '' : ' disabled') + '>' + icon('left', 15) + '</button>' +
     '<span class="label">' + (board ? periodLabel(board) : '…') + '</span>' +
     '<button class="icon-button" data-action="next" aria-label="' + t.next + '"' + (atCurrent ? ' disabled' : '') + '>' + icon('right', 15) + '</button>' +
-    (board ? '<span class="count num">' + t.ranked(count(board.participants)) + '</span>' : '') + '</div></div></div>')
+    (board ? '<span class="count num">' + t.ranked(count(board.participants)) + '</span>' : '') + '</div></div></div>']
 
-  if (state.boardError) parts.push(notice(t.boardFailed, state.boardError, 'error'))
   if (board) {
     const me = overview.account?.login
-    if (board.entries.length === 0) parts.push('<div class="empty-text">' + t.emptyBoard + '</div>')
-    else if (board.entries.length >= 3) parts.push(podium(board.entries), rows(board.entries.slice(3), me))
-    else parts.push(rows(board.entries, me))
+    if (board.entries.length === 0) boardParts.push('<div class="empty-text">' + t.emptyBoard + '</div>')
+    else if (board.entries.length >= 3) boardParts.push(podium(board.entries), rows(board.entries.slice(3), me))
+    else boardParts.push(rows(board.entries, me))
   }
+  parts.push('<section class="board">' + boardParts.join('') + '</section>')
+  if (state.boardError) parts.push(notice(t.boardFailed, state.boardError, 'error'))
   return parts.join('')
 }
 
@@ -355,24 +371,48 @@ function setting(action, title, detail, checked, disabled = false) {
     '<button class="switch" role="switch" aria-checked="' + checked + '" aria-label="' + esc(title) + '" data-action="' + action + '"' + (disabled ? ' disabled' : '') + '></button></div>'
 }
 
+function languageSetting() {
+  const systemName = LANGUAGES.find(([code]) => code === SYSTEM_LANGUAGE)[1]
+  const options = [['system', t.languageSystem(systemName)], ...LANGUAGES]
+  return '<div class="setting"><div class="text"><div class="title">' + t.language + '</div></div>' +
+    '<select class="select" data-change="language" aria-label="' + esc(t.language) + '">' + options.map(([code, name]) =>
+      '<option value="' + code + '"' + (code === state.prefs.language ? ' selected' : '') + '>' + esc(name) + '</option>'
+    ).join('') + '</select></div>'
+}
+
+/** The account with the picture others see, which can be swapped for the GitHub one, an upload, or the initial. */
+function profileCard(overview) {
+  const account = overview.account
+  const choices = [['github', t.avatarGithub], ['custom', t.avatarCustom, !account.hasCustomAvatar], ['initials', t.avatarInitials]]
+  return '<section class="stack"><div class="account">' +
+    '<label class="avatar-drop" title="' + esc(t.avatarChoose + ' ' + t.avatarDrop) + '">' + avatar(account.login, 56, account.avatarUrl) +
+    '<input type="file" accept="image/png,image/jpeg,image/webp" data-change="avatar-file" hidden></label>' +
+    '<div><div class="login">' + esc(account.login) + '</div>' +
+    '<div class="muted small">' + (overview.uploadedAt ? t.lastUpload(ago(overview.uploadedAt)) : t.notUploaded) + '</div></div></div>' +
+    (account.viaHerdr ? '<div class="muted small">' + t.viaHerdr + '</div>' : '') +
+    '<div class="avatar-controls"><div class="title">' + t.avatarTitle + '</div>' +
+    '<div class="line">' + segmented('avatar-choice', choices, account.avatarChoice) +
+    '<label class="button">' + t.avatarChoose + '<input type="file" accept="image/png,image/jpeg,image/webp" data-change="avatar-file" hidden></label></div>' +
+    '<div class="muted small">' + t.avatarHint + '</div></div></section>'
+}
+
 function settingsTab(overview) {
   const account = overview.account
   const alertsSetting = setting('toggle-alerts', t.alerts, t.alertsDetail, overview.alerts)
-  if (!account) return signInCard(overview) + '<div class="stack">' + alertsSetting + '</div>' + notice(t.privacyTitle, t.privacy)
+  if (!account) return signInCard(overview) + '<section class="stack">' + languageSetting() + alertsSetting + '</section>' + notice(t.privacyTitle, t.privacy)
   const deleteButtons = state.confirmingDelete
     ? '<button class="button danger solid" data-action="delete-confirm">' + t.confirmDelete + '</button><button class="button ghost" data-action="delete-cancel">' + t.cancel + '</button>'
     : '<button class="button danger" data-action="delete">' + t.deleteData + '</button>'
-  return '<div class="account">' + avatar(account.login, 40) + '<div><div class="login">' + esc(account.login) + '</div>' +
-    '<div class="muted small">' + (overview.uploadedAt ? t.lastUpload(ago(overview.uploadedAt)) : t.notUploaded) + '</div></div></div>' +
-    (account.viaHerdr ? '<div class="muted small">' + t.viaHerdr + '</div>' : '') +
-    '<div class="rule"></div><div class="stack">' +
+  return profileCard(overview) +
+    '<section class="stack">' + languageSetting() + '</section>' +
+    '<section class="stack">' +
     setting('toggle-listed', t.listed, t.listedDetail, account.listed) +
     setting('toggle-commits', t.shareCommits, t.shareCommitsDetail, account.shareCommits) +
     alertsSetting +
     setting('toggle-country', t.shareCountry, t.shareCountryDetail(account.country ? flag(account.country) + ' ' + esc(countryName(account.country)) : t.unknownCountry), account.shareCountry) +
-    setting('toggle-flag', t.showFlag, t.showFlagDetail, account.showFlag && account.shareCountry, !account.shareCountry) + '</div>' +
-    '<div class="rule"></div><div class="buttons"><button class="button" data-action="signout">' + t.signOut + '</button>' + deleteButtons + '</div>' +
-    notice(t.privacyTitle, t.privacy)
+    setting('toggle-flag', t.showFlag, t.showFlagDetail, account.showFlag && account.shareCountry, !account.shareCountry) + '</section>' +
+    notice(t.privacyTitle, t.privacy) +
+    '<div class="buttons"><button class="button" data-action="signout">' + t.signOut + '</button>' + deleteButtons + '</div>'
 }
 
 // ---- World map ----
@@ -433,9 +473,61 @@ function render() {
     ).join('') + '</nav></header>' +
     '<main>' + errors + body + '</main>' + footer(overview)
   placeMap()
+  void fetchAvatars()
 }
 
 // ---- Talking to the worker ----
+
+/** Asks the worker for pictures on screen that it has not fetched yet, then redraws with them. */
+async function fetchAvatars() {
+  const account = state.overview?.account
+  const shown = [account?.avatarUrl, ...(state.board?.entries ?? []).map((entry) => entry.avatarUrl)]
+  const urls = [...new Set(shown)].filter((url) => url && !requestedAvatars.has(url))
+  if (urls.length === 0) return
+  for (const url of urls) requestedAvatars.add(url)
+  const pictures = await orca.plugin.request('avatars.get', { urls }).catch(() => ({}))
+  if (Object.keys(pictures).length === 0) return
+  Object.assign(state.avatars, pictures)
+  render()
+}
+
+/** Crops the middle square of an image file to AVATAR_SIZE pixels and encodes it as WebP. */
+async function squareImage(file) {
+  const bitmap = await createImageBitmap(file)
+  const side = Math.min(bitmap.width, bitmap.height)
+  const canvas = document.createElement('canvas')
+  canvas.width = AVATAR_SIZE
+  canvas.height = AVATAR_SIZE
+  canvas.getContext('2d').drawImage(bitmap, (bitmap.width - side) / 2, (bitmap.height - side) / 2, side, side, 0, 0, AVATAR_SIZE, AVATAR_SIZE)
+  const image = canvas.toDataURL('image/webp', 0.85)
+  if ((image.length - image.indexOf(',') - 1) * 0.75 > AVATAR_MAX_BYTES) throw new Error('too large')
+  return image
+}
+
+async function uploadAvatar(file) {
+  if (!file) return
+  let image
+  try {
+    image = await squareImage(file)
+  } catch {
+    state.actionError = t.avatarFailed
+    render()
+    return
+  }
+  await run('avatar.upload', { image })
+}
+
+/** Switches the panel's text, numbers and dates, and tells the worker for its status bar and notifications. */
+function applyLanguage() {
+  language = state.prefs.language === 'system' ? SYSTEM_LANGUAGE : matchLanguage(state.prefs.language)
+  t = stringsFor(language)
+  relative = new Intl.RelativeTimeFormat(language, { numeric: 'auto' })
+  regionNames = new Intl.DisplayNames([language], { type: 'region' })
+  document.documentElement.lang = language
+  // The map keeps the strings it was made with, so the next redraw makes it again.
+  worldMap = null
+  void orca.plugin.request('language.set', { language }).catch(() => undefined)
+}
 
 async function loadBoard() {
   if (state.prefs.scope === 'countries') return loadCountries()
@@ -507,6 +599,7 @@ const ACTIONS = {
   'toggle-country': () => run('account.set', { shareCountry: !state.overview.account.shareCountry }),
   'toggle-alerts': () => run('alerts.set', { on: !state.overview.alerts }),
   'toggle-flag': () => run('account.set', { showFlag: !state.overview.account.showFlag }),
+  'avatar-choice': (value) => run('avatar.set', { choice: value }),
   signout: () => run('auth.signOut'),
   delete: () => { state.confirmingDelete = true; render() },
   'delete-cancel': () => { state.confirmingDelete = false; render() },
@@ -519,6 +612,26 @@ document.addEventListener('click', (event) => {
   void ACTIONS[target.dataset.action]?.(target.dataset.value)
 })
 
+document.addEventListener('change', (event) => {
+  const target = event.target
+  if (target.dataset.change === 'language') {
+    state.prefs.language = target.value
+    applyLanguage()
+    choose({})
+  }
+  if (target.dataset.change === 'avatar-file') void uploadAvatar(target.files[0])
+})
+
+// A picture dropped on your own picture in Settings becomes the uploaded one.
+document.addEventListener('dragover', (event) => {
+  if (event.target.closest('.avatar-drop')) event.preventDefault()
+})
+document.addEventListener('drop', (event) => {
+  if (!event.target.closest('.avatar-drop')) return
+  event.preventDefault()
+  void uploadAvatar(event.dataTransfer.files[0])
+})
+
 orca.plugin.on('overview.changed', (overview) => {
   const previous = state.overview
   state.overview = overview
@@ -528,12 +641,14 @@ orca.plugin.on('overview.changed', (overview) => {
 
 const saved = await orca.storage.get(PREFS_KEY).catch(() => null)
 if (saved && typeof saved === 'object') Object.assign(state.prefs, saved)
+applyLanguage()
 render()
 state.overview = await orca.plugin.request('overview.get')
 render()
 void loadBoard()
 // Keeps "updated 3 minutes ago" current.
 setInterval(render, 30_000)
+
 
 
 

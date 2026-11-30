@@ -27,6 +27,11 @@ export type Account = {
   country: string | null
   /** Whether the account shows its country's flag beside its login on the leaderboard. */
   showFlag: boolean
+  /** Which picture others see: the GitHub avatar, an uploaded one, or the initial. */
+  avatarChoice: 'github' | 'custom' | 'initials'
+  hasCustomAvatar: boolean
+  /** The GitHub avatar, offered in Settings even while another picture is shown. */
+  githubAvatarUrl: string | null
   /** Signed in through the Herdr mod's session on this machine. */
   viaHerdr: boolean
 }
@@ -82,6 +87,8 @@ export type BoardEntry = {
   login: string
   /** The account's country, only when it chose to show its flag. */
   country: string | null
+  /** The picture the account shows, or null for its initial. */
+  avatarUrl: string | null
   tokens: number
   cost: number
   commits: number
@@ -129,12 +136,21 @@ declare module 'orca' {
     'account.set': { input: { listed?: boolean; shareCommits?: boolean; shareCountry?: boolean; showFlag?: boolean }; output: Overview }
     'account.delete': { output: Overview }
     'alerts.set': { input: { on: boolean }; output: Overview }
+    /** Picks which picture others see. */
+    'avatar.set': { input: { choice: 'github' | 'custom' | 'initials' }; output: Overview }
+    /** Uploads a picture (a 128x128 data URL) and shows it. */
+    'avatar.upload': { input: { image: string }; output: Overview }
+    /** Pictures as data URLs, by their URL; panels cannot load remote images themselves. Failed ones are left out. */
+    'avatars.get': { input: { urls: string[] }; output: Record<string, string> }
+    /** The language the panel shows, for the status bar and notifications. */
+    'language.set': { input: { language: string }; output: null }
   }
   interface PluginPanelEvents {
     /** Posted to every open panel when the overview changed. */
     'overview.changed': Overview
   }
 }
+
 
 
 
