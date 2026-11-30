@@ -7,7 +7,10 @@ import { join } from 'node:path'
 import type { OrcaWorkerApi } from 'orca/worker'
 import { ApiError, request } from './api'
 import { costMicros, MAKERS, modelMaker, normalizeModel, totalTokens, type Maker, type PricingTable } from './pricing'
-import type { Account, Board, BoardQuery, CountryBoard, DayUsage, Explorer, FamilySplit, FamilyUsage, ModelUsage, Overview, Period, Rival, Totals } from './protocol'
+import type {
+  Account, Board, BoardQuery, CountryBoard, DayUsage, Explorer, FamilySplit, FamilyUsage, ModelUsage, Overview, Period, Rival,
+  SignInIdentity, SignInProvider, Totals
+} from './protocol'
 import { scan, type DayTotals, type ScanResult } from './scan'
 
 const TOKEN_KEY = 'session-token'
@@ -39,7 +42,9 @@ const MAX_COMMITS_PER_UPLOAD = 5000
 type StoredPricing = { fetchedAt: number; table: PricingTable }
 type RivalSeen = { week: string; rank: number; above: string | null }
 type ExplorerSeen = { month: string; used: string[] }
-type DeviceFlow = { deviceCode: string; userCode: string; url: string; expiresAt: number; intervalMs: number }
+type DeviceFlow = {
+  provider: SignInProvider; link: boolean; deviceCode: string; userCode: string; url: string; expiresAt: number; intervalMs: number
+}
 type Standing = { rank: number | null; tokens: number; cost_usd: number; commits: number }
 
 const utcDay = (ms: number) => new Date(ms).toISOString().slice(0, 10)
@@ -128,7 +133,7 @@ function matchLanguage(tag: string): string {
   const base = lower.split('-')[0] ?? 'en'
   return WORKER_TEXT[base] ? base : 'en'
 }
-/** How many uploaded or GitHub pictures the worker keeps in memory as data URLs. */
+/** How many uploaded, GitHub or Google pictures the worker keeps in memory as data URLs. */
 const MAX_CACHED_AVATARS = 300
 const MAKER_LABELS: Record<Maker, string> = {
   claude: 'Claude', gpt: 'GPT', gemini: 'Gemini', grok: 'Grok', deepseek: 'DeepSeek', qwen: 'Qwen',
@@ -157,6 +162,9 @@ export default function activate(orca: OrcaWorkerApi): void {
   const avatarCache = new Map<string, string>()
   let uploadedAt: number | null = null
   let deviceFlow: DeviceFlow | null = null
+  let signInProviders: SignInProvider[] = ['github']
+  /** A linked sign-in that belongs to another account, with the server's token for merging that account in. */
+  let pendingMerge: { login: string; token: string } | null = null
 
   async function herdrToken(): Promise<string | null> {
     if ((await orca.storage.get(HERDR_SESSION_OFF_KEY)) === true) return null
@@ -186,7 +194,11 @@ export default function activate(orca: OrcaWorkerApi): void {
 
   async function loadAccount(sessionToken: string): Promise<void> {
     const me = await request<Standing & {
-      user: { login: string; avatar_url: string | null; github_avatar_url?: string | null; country?: string | null }
+      user: {
+        login: string; avatar_url: string | null; github_avatar_url?: string | null; country?: string | null
+        // Absent on servers from before Google sign-in, where every account is a GitHub one.
+        login_source?: Account['loginSource']; identities?: SignInIdentity[]
+      }
       settings: {
         listed: boolean; share_commits: boolean; share_country?: boolean; show_flag?: boolean
         avatar?: 'github' | 'custom' | 'initials'; has_custom_avatar?: boolean
@@ -194,6 +206,8 @@ export default function activate(orca: OrcaWorkerApi): void {
     }>('GET', '/v1/me?period=week&metric=tokens', { token: sessionToken })
     account = {
       login: me.user.login,
+      loginSource: me.user.login_source ?? 'github',
+      identities: me.user.identities ?? [],
       avatarUrl: me.user.avatar_url,
       listed: me.settings.listed,
       shareCommits: me.settings.share_commits,
@@ -279,6 +293,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     weekRank = null
     rival = null
     uploadedAt = null
+    pendingMerge = null
   }
 
   function overview(): Overview {
@@ -351,7 +366,9 @@ export default function activate(orca: OrcaWorkerApi): void {
       explorer: explorerOf(scanResult?.days ?? {}),
       alerts,
       uploadedAt,
-      signIn: deviceFlow ? { userCode: deviceFlow.userCode, url: deviceFlow.url } : null
+      signIn: deviceFlow ? { provider: deviceFlow.provider, userCode: deviceFlow.userCode, url: deviceFlow.url, link: deviceFlow.link } : null,
+      signInProviders,
+      pendingMerge: pendingMerge && { login: pendingMerge.login }
     }
   }
 
@@ -388,8 +405,15 @@ export default function activate(orca: OrcaWorkerApi): void {
    * answers no list and refuses their rows, so only Claude Code and Codex rows go to it.
    */
   async function serverProviders(): Promise<Set<string>> {
-    const health = await request<{ providers?: string[] }>('GET', '/v1/health').catch(() => ({ providers: undefined }))
+    const health = await loadHealth()
     return new Set(health.providers ?? ['claude', 'codex'])
+  }
+
+  /** The server's health, which also says which sign-ins it offers (GitHub only before Google sign-in). */
+  async function loadHealth(): Promise<{ providers?: string[]; sign_in?: SignInProvider[] }> {
+    const health = await request<{ providers?: string[]; sign_in?: SignInProvider[] }>('GET', '/v1/health').catch(() => ({}))
+    if ('sign_in' in health && health.sign_in) signInProviders = health.sign_in
+    return health
   }
 
   async function upload(sessionToken: string, result: ScanResult): Promise<void> {
@@ -456,10 +480,18 @@ export default function activate(orca: OrcaWorkerApi): void {
       await new Promise((resolve) => setTimeout(resolve, intervalMs))
       if (deviceFlow !== flow) return
       try {
-        const reply = await request<{ status: string; token?: string }>(
-          'POST', '/v1/auth/token', { body: { device_code: flow.deviceCode } }
+        const reply = await request<{ status: string; token?: string; login?: string; merge_token?: string }>(
+          'POST', '/v1/auth/token',
+          { body: { device_code: flow.deviceCode, provider: flow.provider, link: flow.link }, token: flow.link ? await signedIn() : undefined }
         )
         if (reply.status === 'slow_down') intervalMs += 5000
+        // Linking: the sign-in was added, or it has its own account, which the owner may merge in.
+        if (reply.status === 'linked' || reply.status === 'in_use') {
+          if (reply.status === 'in_use') pendingMerge = { login: reply.login!, token: reply.merge_token! }
+          deviceFlow = null
+          await loadAccount(await signedIn())
+          break
+        }
         if (reply.status === 'ok' && reply.token) {
           await orca.secrets.set(TOKEN_KEY, reply.token)
           await orca.storage.delete(HERDR_SESSION_OFF_KEY)
@@ -479,7 +511,7 @@ export default function activate(orca: OrcaWorkerApi): void {
 
   async function signedIn(): Promise<string> {
     const sessionToken = await token()
-    if (!sessionToken) throw new ApiError(401, 'unauthorized', 'Sign in with GitHub first.')
+    if (!sessionToken) throw new ApiError(401, 'unauthorized', 'Sign in first.')
     return sessionToken
   }
 
@@ -559,15 +591,17 @@ export default function activate(orca: OrcaWorkerApi): void {
     return result
   })
 
-  orca.panels.handle('auth.start', async () => {
+  orca.panels.handle('auth.start', async ({ provider, link = false }: { provider: SignInProvider; link?: boolean }) => {
     const reply = await request<{
       device_code: string
       user_code: string
       verification_uri: string
       expires_in: number
       interval: number
-    }>('POST', '/v1/auth/device')
+    }>('POST', '/v1/auth/device', { body: { provider } })
     const flow: DeviceFlow = {
+      provider,
+      link,
       deviceCode: reply.device_code,
       userCode: reply.user_code,
       url: reply.verification_uri,
@@ -581,6 +615,40 @@ export default function activate(orca: OrcaWorkerApi): void {
 
   orca.panels.handle('auth.cancel', () => {
     deviceFlow = null
+    return publish()
+  })
+
+  orca.panels.handle('merge.confirm', async () => {
+    const merge = pendingMerge
+    if (!merge) return publish()
+    await request('POST', '/v1/me/merge', { token: await signedIn(), body: { merge_token: merge.token } })
+    pendingMerge = null
+    // The merged account's totals changed; sync reloads them and the rank.
+    return sync()
+  })
+
+  orca.panels.handle('merge.cancel', () => {
+    pendingMerge = null
+    return publish()
+  })
+
+  orca.panels.handle('login.set', async ({ login }: { login: string }) => {
+    const sessionToken = await signedIn()
+    try {
+      await request('PATCH', '/v1/me', { token: sessionToken, body: { login } })
+    } catch (failure) {
+      // The panel words these two itself.
+      if (failure instanceof ApiError && (failure.code === 'login_taken' || failure.code === 'bad_login')) throw new Error(failure.code)
+      throw failure
+    }
+    await loadAccount(sessionToken)
+    return publish()
+  })
+
+  orca.panels.handle('identity.remove', async ({ provider, subject }: { provider: SignInProvider; subject: string }) => {
+    const sessionToken = await signedIn()
+    await request('DELETE', '/v1/me/identities/' + provider + '/' + encodeURIComponent(subject), { token: sessionToken })
+    await loadAccount(sessionToken)
     return publish()
   })
 
@@ -681,7 +749,8 @@ export default function activate(orca: OrcaWorkerApi): void {
       scanResult = last.result
       scannedAt = last.scannedAt
     }
-    pricing = await loadPricing()
+    // Pricing, and the sign-ins the server offers, before the first overview the panel draws.
+    ;[pricing] = await Promise.all([loadPricing(), loadHealth()])
     publish()
     const sessionToken = await token()
     if (sessionToken) await loadAccount(sessionToken).catch(() => undefined)

@@ -34,6 +34,9 @@ const state = {
   /** Pictures as data URLs by their address; the panel cannot load remote images, so the worker fetches them. */
   avatars: {},
   confirmingDelete: false,
+  /** The username being typed in Settings, kept across redraws; null shows the account's. */
+  loginDraft: null,
+  loginError: null,
   actionError: null
 }
 /** Picture addresses already asked of the worker, so a failed one is not asked again on every redraw. */
@@ -53,6 +56,18 @@ const ICONS = {
 
 const icon = (name, size = 16) =>
   '<svg width="' + size + '" height="' + size + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICONS[name] + '</svg>'
+
+const PROVIDER_NAMES = { github: 'GitHub', google: 'Google' }
+/** Google's "G" in its own colours, as its sign-in guidelines ask. */
+const GOOGLE_G = '<path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>' +
+  '<path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>' +
+  '<path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/>' +
+  '<path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>'
+const providerIcon = (provider, size = 15) => (provider === 'google'
+  ? '<svg width="' + size + '" height="' + size + '" viewBox="0 0 48 48" aria-hidden="true">' + GOOGLE_G + '</svg>'
+  : icon('github', size))
+/** Same rule as the server: 3 to 39 letters, digits and hyphens, a letter or digit at each end. */
+const LOGIN_PATTERN = /^[A-Za-z0-9][A-Za-z0-9-]{1,37}[A-Za-z0-9]$/
 
 /** Text from the worker or the server goes into the page only through this. */
 const esc = (value) =>
@@ -198,15 +213,30 @@ function usageTab(overview) {
 // ---- Ranking ----
 
 function signInCard(overview) {
-  if (overview.signIn) {
-    return '<div class="notice"><div class="title">' + t.codeTitle + '</div><div class="code">' + esc(overview.signIn.userCode) + '</div>' +
-      '<div class="muted small">' + esc(overview.signIn.url) + '</div>' +
-      '<div class="actions"><button class="button primary" data-action="open-github">' + icon('github', 15) + t.openGitHub + '</button>' +
-      '<button class="button ghost" data-action="cancel-signin">' + t.cancel + '</button>' +
-      '<span class="muted small">' + t.waiting + '</span></div></div>'
-  }
+  if (overview.signIn && !overview.signIn.link) return codeCard(overview.signIn)
+  const buttons = overview.signInProviders.map((provider, index) =>
+    '<button class="button' + (index === 0 ? ' primary' : '') + '" data-action="signin" data-value="' + provider + '">' +
+    providerIcon(provider) + t.signInWith(PROVIDER_NAMES[provider]) + '</button>').join('')
   return '<div class="notice"><div class="title">' + t.joinTitle + '</div><div class="small muted">' + t.joinBody + '</div>' +
-    '<div class="actions"><button class="button primary" data-action="signin">' + icon('github', 15) + t.signIn + '</button></div></div>'
+    '<div class="actions">' + buttons + '</div></div>'
+}
+
+/** The code to enter at GitHub or Google while a sign-in waits. */
+function codeCard(signIn) {
+  const name = PROVIDER_NAMES[signIn.provider]
+  return '<div class="notice"><div class="title">' + t.codeOn(name) + '</div><div class="code">' + esc(signIn.userCode) + '</div>' +
+    '<div class="muted small">' + esc(signIn.url) + '</div>' +
+    '<div class="actions"><button class="button primary" data-action="open-signin">' + providerIcon(signIn.provider) + t.openSite(name) + '</button>' +
+    '<button class="button ghost" data-action="cancel-signin">' + t.cancel + '</button>' +
+    '<span class="muted small">' + t.waiting + '</span></div></div>'
+}
+
+/** Asks an account whose username the server made up to pick one; Settings has the field itself. */
+function loginPrompt(overview) {
+  const account = overview.account
+  if (account?.loginSource !== 'generated' || state.prefs.tab === 'settings') return ''
+  return '<div class="notice accent"><div class="title">' + t.loginPromptTitle + '</div><div class="small">' + esc(t.loginPromptBody(account.login)) + '</div>' +
+    '<div class="actions"><button class="button primary" data-action="choose-login">' + t.chooseLogin + '</button></div></div>'
 }
 
 const amountOf = (entry) => (state.prefs.metric === 'commits' ? count(entry.commits) : tokens(entry.tokens))
@@ -398,17 +428,51 @@ function languageSetting() {
 /** The account with the picture others see, which can be swapped for the GitHub one, an upload, or the initial. */
 function profileCard(overview) {
   const account = overview.account
-  const choices = [['github', t.avatarGithub], ['custom', t.avatarCustom, !account.hasCustomAvatar], ['initials', t.avatarInitials]]
+  // The sign-in picture is GitHub's when a GitHub sign-in is linked, else Google's.
+  const pictureFrom = account.identities.length === 0 || account.identities.some((identity) => identity.provider === 'github') ? 'github' : 'google'
+  const choices = [['github', PROVIDER_NAMES[pictureFrom]], ['custom', t.avatarCustom, !account.hasCustomAvatar], ['initials', t.avatarInitials]]
+  const draft = state.loginDraft ?? account.login
   return '<section class="stack"><div class="account">' +
     '<label class="avatar-drop" title="' + esc(t.avatarChoose + ' ' + t.avatarDrop) + '">' + avatar(account.login, 56, account.avatarUrl) +
     '<input type="file" accept="image/png,image/jpeg,image/webp" data-change="avatar-file" hidden></label>' +
     '<div><div class="login">' + esc(account.login) + '</div>' +
     '<div class="muted small">' + (overview.uploadedAt ? t.lastUpload(ago(overview.uploadedAt)) : t.notUploaded) + '</div></div></div>' +
     (account.viaHerdr ? '<div class="muted small">' + t.viaHerdr + '</div>' : '') +
+    '<form class="login-form' + (account.loginSource === 'generated' ? ' needed' : '') + '" data-form="login">' +
+    '<label class="title" for="login-input">' + t.loginTitle + '</label>' +
+    '<div class="line"><input id="login-input" class="input" name="login" value="' + esc(draft) + '" maxlength="39" autocomplete="off" spellcheck="false" data-input="login">' +
+    '<button class="button" type="submit"' + (draft === account.login ? ' disabled' : '') + '>' + t.save + '</button></div>' +
+    '<div class="small ' + (state.loginError ? 'error-text' : 'muted') + '" data-login-hint>' + esc(state.loginError ?? t.loginHint) + '</div></form>' +
     '<div class="avatar-controls"><div class="title">' + t.avatarTitle + '</div>' +
     '<div class="line">' + segmented('avatar-choice', choices, account.avatarChoice) +
     '<label class="button">' + t.avatarChoose + '<input type="file" accept="image/png,image/jpeg,image/webp" data-change="avatar-file" hidden></label></div>' +
     '<div class="muted small">' + t.avatarHint + '</div></div></section>'
+}
+
+/** The sign-ins that open this account, with buttons to add the missing ones and remove extra ones. */
+function connectionsCard(overview) {
+  const { identities } = overview.account
+  // Servers from before Google sign-in do not list them.
+  if (identities.length === 0) return ''
+  const rows = identities.map((identity) =>
+    '<div class="identity">' + providerIcon(identity.provider, 18) +
+    '<div class="text"><div class="title">' + PROVIDER_NAMES[identity.provider] + '</div><div class="detail">' + esc(identity.name ?? '') + '</div></div>' +
+    (identities.length > 1
+      ? '<button class="button ghost" data-action="remove-identity" data-value="' + identity.provider + '/' + esc(identity.subject) + '">' + t.disconnect + '</button>'
+      : '') + '</div>').join('')
+  const linked = new Set(identities.map((identity) => identity.provider))
+  // While a code is shown, its card stands in for the buttons.
+  const missing = overview.signIn ? [] : overview.signInProviders.filter((provider) => !linked.has(provider))
+  const connect = missing.length === 0 ? '' : '<div class="buttons">' + missing.map((provider) =>
+    '<button class="button" data-action="link" data-value="' + provider + '">' + providerIcon(provider) + t.connect(PROVIDER_NAMES[provider]) + '</button>').join('') + '</div>'
+  const merge = overview.pendingMerge
+    ? '<div class="notice accent"><div class="title">' + esc(t.mergeTitle(overview.pendingMerge.login)) + '</div><div class="small">' + esc(t.mergeBody(overview.pendingMerge.login)) + '</div>' +
+      '<div class="actions"><button class="button primary" data-action="merge-confirm">' + t.mergeConfirm + '</button>' +
+      '<button class="button ghost" data-action="merge-cancel">' + t.cancel + '</button></div></div>'
+    : ''
+  const code = overview.signIn?.link ? codeCard(overview.signIn) : ''
+  return '<section class="stack"><div><div class="section-head"><span class="title">' + t.connections + '</span></div><div class="muted small">' + t.connectionsDetail + '</div></div>' +
+    '<div class="identities">' + rows + '</div>' + connect + code + merge + '</section>'
 }
 
 function settingsTab(overview) {
@@ -419,6 +483,7 @@ function settingsTab(overview) {
     ? '<button class="button danger solid" data-action="delete-confirm">' + t.confirmDelete + '</button><button class="button ghost" data-action="delete-cancel">' + t.cancel + '</button>'
     : '<button class="button danger" data-action="delete">' + t.deleteData + '</button>'
   return profileCard(overview) +
+    connectionsCard(overview) +
     '<section class="stack">' + languageSetting() + '</section>' +
     '<section class="stack">' +
     setting('toggle-listed', t.listed, t.listedDetail, account.listed) +
@@ -480,13 +545,21 @@ function render() {
   const tabs = [['usage', t.tabUsage], ['ranking', t.tabRanking], ['settings', t.tabSettings]]
   const body = { usage: usageTab, ranking: rankingTab, settings: settingsTab }[state.prefs.tab](overview)
   const errors = [overview.error, state.actionError].filter(Boolean).map((message) => notice(t.failed, message, 'error')).join('')
+  // A redraw replaces every element; the field being typed in keeps its focus and caret.
+  const focused = document.activeElement?.id ? document.activeElement : null
+  const caret = focused && [focused.selectionStart, focused.selectionEnd]
   app.innerHTML =
     '<header><div class="brand">' + icon('logo', 18) + 'AI Token Ranking' +
     (overview.weekRank ? '<span class="rank-pill num">' + t.weekRank(overview.weekRank) + '</span>' : '') + '</div>' +
     '<nav class="tabs" role="tablist">' + tabs.map(([id, label]) =>
       '<button class="tab" role="tab" data-action="tab" data-value="' + id + '" aria-selected="' + (state.prefs.tab === id) + '">' + icon(id, 15) + label + '</button>'
     ).join('') + '</nav></header>' +
-    '<main>' + errors + body + '</main>' + footer(overview)
+    '<main>' + errors + loginPrompt(overview) + body + '</main>' + footer(overview)
+  const refocus = focused && document.getElementById(focused.id)
+  if (refocus) {
+    refocus.focus()
+    refocus.setSelectionRange?.(...caret)
+  }
   placeMap()
   void fetchAvatars()
 }
@@ -530,6 +603,23 @@ async function uploadAvatar(file) {
     return
   }
   await run('avatar.upload', { image })
+}
+
+async function saveLogin(login) {
+  if (!LOGIN_PATTERN.test(login)) {
+    state.loginError = t.loginInvalid
+    render()
+    return
+  }
+  try {
+    state.overview = await orca.plugin.request('login.set', { login })
+    state.loginDraft = null
+    state.loginError = null
+  } catch (failure) {
+    const reason = failureText(failure)
+    state.loginError = { login_taken: t.loginTaken, bad_login: t.loginInvalid }[reason.match(/login_taken|bad_login/)?.[0]] ?? reason
+  }
+  render()
 }
 
 /** Switches the panel's text, numbers and dates, and tells the worker for its status bar and notifications. */
@@ -607,9 +697,20 @@ const ACTIONS = {
   prev: () => chooseBoard({}, shiftDay(shownBoard().periodFrom, -1)),
   next: () => chooseBoard({}, shiftDay(shownBoard().periodTo, 1)),
   refresh: () => run('overview.refresh'),
-  signin: () => run('auth.start'),
+  signin: (provider) => run('auth.start', { provider }),
+  link: (provider) => run('auth.start', { provider, link: true }),
   'cancel-signin': () => run('auth.cancel'),
-  'open-github': () => orca.shell?.openExternal(state.overview.signIn.url),
+  'open-signin': () => orca.shell?.openExternal(state.overview.signIn.url),
+  'merge-confirm': () => run('merge.confirm'),
+  'merge-cancel': () => run('merge.cancel'),
+  'remove-identity': (value) => {
+    const slash = value.indexOf('/')
+    return run('identity.remove', { provider: value.slice(0, slash), subject: value.slice(slash + 1) })
+  },
+  'choose-login': () => {
+    choose({ tab: 'settings' })
+    document.getElementById('login-input')?.focus()
+  },
   'toggle-listed': () => run('account.set', { listed: !state.overview.account.listed }),
   'toggle-commits': () => run('account.set', { shareCommits: !state.overview.account.shareCommits }),
   'toggle-country': () => run('account.set', { shareCountry: !state.overview.account.shareCountry }),
@@ -637,6 +738,24 @@ document.addEventListener('change', (event) => {
   }
   if (target.dataset.change === 'avatar-file') void uploadAvatar(target.files[0])
   if (target.dataset.change === 'family' || target.dataset.change === 'country') chooseBoard({ [target.dataset.change]: target.value })
+})
+
+document.addEventListener('input', (event) => {
+  if (event.target.dataset.input !== 'login') return
+  state.loginDraft = event.target.value
+  state.loginError = null
+  // Only the Save button and the hint change while typing; a full redraw here would be needless.
+  const form = event.target.form
+  form.querySelector('button').disabled = event.target.value === state.overview.account.login
+  const hint = form.querySelector('[data-login-hint]')
+  hint.className = 'small muted'
+  hint.textContent = t.loginHint
+})
+
+document.addEventListener('submit', (event) => {
+  if (event.target.dataset.form !== 'login') return
+  event.preventDefault()
+  void saveLogin(new FormData(event.target).get('login').trim())
 })
 
 // A picture dropped on your own picture in Settings becomes the uploaded one.

@@ -9,6 +9,11 @@ export type Metric = 'tokens' | 'commits'
 
 export type Totals = { tokens: number; cost: number; commits: number }
 
+/** The services an account can sign in with. */
+export type SignInProvider = 'github' | 'google'
+/** One sign-in of an account: its GitHub login or Google name, for the owner to recognise. */
+export type SignInIdentity = { provider: SignInProvider; subject: string; name: string | null }
+
 export type FamilyUsage = { tokens: number; cost: number }
 /** Usage per maker; makers without usage are left out. */
 export type FamilySplit = Partial<Record<Maker, FamilyUsage>>
@@ -18,6 +23,9 @@ export type ModelUsage = { model: string; family: Maker; tokens: number; cost: n
 
 export type Account = {
   login: string
+  /** 'generated' while the login is one the server made up at sign-up; the panel asks for a real one. */
+  loginSource: 'github' | 'chosen' | 'generated'
+  identities: SignInIdentity[]
   avatarUrl: string | null
   listed: boolean
   shareCommits: boolean
@@ -30,7 +38,7 @@ export type Account = {
   /** Which picture others see: the GitHub avatar, an uploaded one, or the initial. */
   avatarChoice: 'github' | 'custom' | 'initials'
   hasCustomAvatar: boolean
-  /** The GitHub avatar, offered in Settings even while another picture is shown. */
+  /** The sign-in picture (GitHub's, else Google's), offered in Settings even while another is shown. */
   githubAvatarUrl: string | null
   /** Signed in through the Herdr mod's session on this machine. */
   viaHerdr: boolean
@@ -63,8 +71,12 @@ export type Overview = {
   /** Whether rank changes and newly used AIs raise a desktop notification. */
   alerts: boolean
   uploadedAt: number | null
-  /** Set while the GitHub sign-in is waiting for the code to be entered. */
-  signIn: { userCode: string; url: string } | null
+  /** Set while a sign-in waits for its code to be entered; `link` adds it to the signed-in account. */
+  signIn: { provider: SignInProvider; userCode: string; url: string; link: boolean } | null
+  /** The providers the server offers sign-in with. */
+  signInProviders: SignInProvider[]
+  /** A linked sign-in that already had its own account, waiting for the owner to merge it in or not. */
+  pendingMerge: { login: string } | null
 }
 
 /** The person just above and just below on this week's all-model token board. */
@@ -132,10 +144,17 @@ declare module 'orca' {
     'board.get': { input: BoardQuery; output: Board }
     /** Usage summed per country, with the Claude/Codex split. */
     'countries.get': { input: { period: Period; date?: string }; output: CountryBoard }
-    /** Starts GitHub's device flow and answers the code to enter. */
-    'auth.start': { output: Overview }
+    /** Starts a provider's device flow; with `link`, the sign-in is added to the signed-in account. */
+    'auth.start': { input: { provider: SignInProvider; link?: boolean }; output: Overview }
     'auth.cancel': { output: Overview }
     'auth.signOut': { output: Overview }
+    /** Merges the account behind a linked sign-in into this one, or drops the offer. */
+    'merge.confirm': { output: Overview }
+    'merge.cancel': { output: Overview }
+    /** Sets the login others see; fails with "login_taken" or "bad_login". */
+    'login.set': { input: { login: string }; output: Overview }
+    /** Removes one sign-in from the account; its last one cannot go. */
+    'identity.remove': { input: { provider: SignInProvider; subject: string }; output: Overview }
     'account.set': { input: { listed?: boolean; shareCommits?: boolean; shareCountry?: boolean; showFlag?: boolean }; output: Overview }
     'account.delete': { output: Overview }
     'alerts.set': { input: { on: boolean }; output: Overview }
