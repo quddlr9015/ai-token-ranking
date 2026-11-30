@@ -30,7 +30,7 @@ const state = {
   selectedCountry: null,
   /** A day inside the shown period; null shows the current one. */
   boardDate: null,
-  prefs: { tab: 'usage', scope: 'people', period: 'week', family: 'all', metric: 'tokens', mapLayer: 'usage', language: 'system' },
+  prefs: { tab: 'usage', scope: 'people', period: 'week', family: 'all', country: 'all', metric: 'tokens', mapLayer: 'usage', language: 'system' },
   /** Pictures as data URLs by their address; the panel cannot load remote images, so the worker fetches them. */
   avatars: {},
   confirmingDelete: false,
@@ -98,11 +98,11 @@ function avatar(login, size, url = null) {
   return '<span class="avatar" style="' + style + ';font-size:' + Math.round(size * 0.42) + 'px;background:' + color + '">' + esc(login.slice(0, 1)) + '</span>'
 }
 
-/** A row of filter chips that scrolls sideways when it does not fit. */
-function chips(name, options, selected, disabled = false) {
-  return '<div class="chips" role="group">' + options.map(([value, label]) =>
-    '<button class="chip" data-action="' + name + '" data-value="' + value + '" aria-pressed="' + (value === selected) + '"' + (disabled ? ' disabled' : '') + '>' + label + '</button>'
-  ).join('') + '</div>'
+/** A dropdown whose choice goes to the change handler under `name`; options are [value, label] pairs. */
+function dropdown(name, label, options, selected, disabled = false) {
+  return '<select class="select" data-change="' + name + '" aria-label="' + esc(label) + '"' + (disabled ? ' disabled' : '') + '>' + options.map(([value, text]) =>
+    '<option value="' + esc(value) + '"' + (value === selected ? ' selected' : '') + '>' + esc(text) + '</option>'
+  ).join('') + '</select>'
 }
 
 /** Options are [value, label] pairs; a third item set to true disables that option alone. */
@@ -223,8 +223,9 @@ function meCard(overview, board) {
   const login = overview.account.login
   let detail = t.noUsageThisPeriod
   let gap = ''
+  // Usage can be unranked, as on a country's board for someone not showing their flag.
+  if (mine && (mine.tokens > 0 || mine.commits > 0)) detail = t.mineDetail(tokens(mine.tokens), money(mine.cost), count(mine.commits))
   if (mine && mine.rank) {
-    detail = t.mineDetail(tokens(mine.tokens), money(mine.cost), count(mine.commits))
     // The people just above and below on the board shown, as far as its top 100 reach.
     const byCommits = state.prefs.metric === 'commits'
     const difference = (value) => (byCommits ? count(value) + ' ' + t.commits : t.tokensUnit(tokens(value)))
@@ -298,7 +299,8 @@ function countryDetail(countryBoard, code) {
     '<div><div class="label">' + t.cost + '</div><div class="value num">' + money(entry.cost) + '</div></div>' +
     '<div><div class="label">' + t.perMember + '</div><div class="value num">' + tokens(entry.tokens / entry.members) + '</div></div></div>' +
     stackBar(parts, 'split big') + '<div class="mix">' + lines + '</div>' +
-    '<div class="muted small">' + t.shareOfListed(Math.round((entry.tokens / listedTotal) * 100)) + '</div></div>'
+    '<div class="muted small">' + t.shareOfListed(Math.round((entry.tokens / listedTotal) * 100)) + '</div>' +
+    '<button class="button" data-action="country-ranking" data-value="' + code + '">' + icon('ranking', 14) + t.seeCountryRanking + '</button></div>'
 }
 
 function countryRows(countryBoard, mine) {
@@ -344,14 +346,29 @@ function rankingTab(overview) {
   else if (board) parts.push('<section>' + meCard(overview, board) + '</section>')
 
   const atCurrent = !board || board.periodTo >= todayUtc()
-  const families = [['all', t.all], ...FAMILY_IDS.map((family) => [family, familyDot(family) + familyLabel(family)])]
-  const boardParts = ['<div class="controls">' + chips('family', families, byCommits ? 'all' : prefs.family, byCommits) +
+  const families = [['all', t.allAis], ...FAMILY_IDS.map((family) => [family, familyLabel(family)])]
+  // Countries come with the board; a saved country with no one on this board still shows as chosen.
+  const boardCountries = board?.countries ?? []
+  const regions = [['all', '🌐 ' + t.worldwide],
+    ...boardCountries.map((entry) => [entry.country, flag(entry.country) + ' ' + countryName(entry.country) + ' · ' + count(entry.participants)])]
+  if (prefs.country !== 'all' && !boardCountries.some((entry) => entry.country === prefs.country)) {
+    regions.push([prefs.country, flag(prefs.country) + ' ' + countryName(prefs.country)])
+  }
+  let countryNote = ''
+  if (prefs.country !== 'all') {
+    const account = overview.account
+    const join = account && !(account.showFlag && account.shareCountry) ? ' ' + t.countryBoardJoin(t.showFlag) : ''
+    countryNote = '<div class="muted small">' + t.countryBoardNote + join + '</div>'
+  }
+  const boardParts = ['<div class="controls"><div class="filters">' +
+    dropdown('family', 'AI', families, byCommits ? 'all' : prefs.family, byCommits) +
+    dropdown('country', t.countryLabel, regions, prefs.country) + '</div>' +
     '<div class="line">' + segmented('period', [['day', t.day], ['week', t.week], ['month', t.month]], prefs.period) +
     segmented('metric', [['tokens', t.tokens], ['commits', t.commits]], prefs.metric) + '</div>' +
     '<div class="line"><div class="period"><button class="icon-button" data-action="prev" aria-label="' + t.previous + '"' + (board ? '' : ' disabled') + '>' + icon('left', 15) + '</button>' +
     '<span class="label">' + (board ? periodLabel(board) : '…') + '</span>' +
     '<button class="icon-button" data-action="next" aria-label="' + t.next + '"' + (atCurrent ? ' disabled' : '') + '>' + icon('right', 15) + '</button>' +
-    (board ? '<span class="count num">' + t.ranked(count(board.participants)) + '</span>' : '') + '</div></div></div>']
+    (board ? '<span class="count num">' + t.ranked(count(board.participants)) + '</span>' : '') + '</div></div>' + countryNote + '</div>']
 
   if (board) {
     const me = overview.account?.login
@@ -375,9 +392,7 @@ function languageSetting() {
   const systemName = LANGUAGES.find(([code]) => code === SYSTEM_LANGUAGE)[1]
   const options = [['system', t.languageSystem(systemName)], ...LANGUAGES]
   return '<div class="setting"><div class="text"><div class="title">' + t.language + '</div></div>' +
-    '<select class="select" data-change="language" aria-label="' + esc(t.language) + '">' + options.map(([code, name]) =>
-      '<option value="' + code + '"' + (code === state.prefs.language ? ' selected' : '') + '>' + esc(name) + '</option>'
-    ).join('') + '</select></div>'
+    dropdown('language', t.language, options, state.prefs.language) + '</div>'
 }
 
 /** The account with the picture others see, which can be swapped for the GitHub one, an upload, or the initial. */
@@ -531,10 +546,11 @@ function applyLanguage() {
 
 async function loadBoard() {
   if (state.prefs.scope === 'countries') return loadCountries()
-  const { period, family, metric } = state.prefs
+  const { period, family, metric, country } = state.prefs
   // Commits are ranked across all models only.
   const query = { period, family: metric === 'commits' ? 'all' : family, metric }
   if (state.boardDate) query.date = state.boardDate
+  if (country !== 'all') query.country = country
   try {
     state.board = await orca.plugin.request('board.get', query)
     state.boardError = null
@@ -583,11 +599,11 @@ const shownBoard = () => (state.prefs.scope === 'countries' ? state.countryBoard
 
 const ACTIONS = {
   tab: (value) => choose({ tab: value }),
-  family: (value) => chooseBoard({ family: value }),
   period: (value) => chooseBoard({ period: value }),
   metric: (value) => chooseBoard({ metric: value }),
   scope: (value) => chooseBoard({ scope: value }),
   country: (value) => selectCountry(value, true),
+  'country-ranking': (value) => chooseBoard({ scope: 'people', country: value }),
   prev: () => chooseBoard({}, shiftDay(shownBoard().periodFrom, -1)),
   next: () => chooseBoard({}, shiftDay(shownBoard().periodTo, 1)),
   refresh: () => run('overview.refresh'),
@@ -620,6 +636,7 @@ document.addEventListener('change', (event) => {
     choose({})
   }
   if (target.dataset.change === 'avatar-file') void uploadAvatar(target.files[0])
+  if (target.dataset.change === 'family' || target.dataset.change === 'country') chooseBoard({ [target.dataset.change]: target.value })
 })
 
 // A picture dropped on your own picture in Settings becomes the uploaded one.

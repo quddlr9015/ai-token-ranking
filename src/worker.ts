@@ -492,17 +492,22 @@ export default function activate(orca: OrcaWorkerApi): void {
 
   orca.panels.handle('overview.refresh', () => sync())
 
-  orca.panels.handle('board.get', async ({ period, family, metric, date }: BoardQuery) => {
+  orca.panels.handle('board.get', async ({ period, family, metric, date, country }: BoardQuery) => {
     // Servers from before every maker had a board call GPT "codex"; newer ones accept that name too.
     const query = new URLSearchParams({ period, family: family === 'gpt' ? 'codex' : family, metric })
     if (date) query.set('date', date)
+    if (country) query.set('country', country)
     const sessionToken = await token()
     type Entry = {
       rank: number; previous_rank: number | null; login: string; avatar_url: string | null; country?: string | null
       tokens: number; cost_usd: number; commits: number
     }
     const [board, mine] = await Promise.all([
-      request<{ period: { from: string; to: string }; participants: number; entries: Entry[] }>('GET', '/v1/leaderboard?' + query),
+      request<{
+        period: { from: string; to: string }; participants: number; entries: Entry[]
+        // Absent on servers from before country boards.
+        countries?: { country: string; participants: number }[]
+      }>('GET', '/v1/leaderboard?' + query),
       sessionToken
         ? request<Standing>('GET', '/v1/me?' + query, { token: sessionToken }).catch(() => null)
         : Promise.resolve(null)
@@ -521,6 +526,7 @@ export default function activate(orca: OrcaWorkerApi): void {
         cost: entry.cost_usd,
         commits: entry.commits
       })),
+      countries: board.countries ?? [],
       mine: mine && { rank: mine.rank, tokens: mine.tokens, cost: mine.cost_usd, commits: mine.commits }
     }
     return result

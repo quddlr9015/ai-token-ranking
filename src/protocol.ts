@@ -79,7 +79,8 @@ export type Rival = {
 /** The AI makers used this month (other excluded), out of the named ones. */
 export type Explorer = { used: Maker[]; total: number }
 
-export type BoardQuery = { period: Period; family: Family; metric: Metric; date?: string }
+/** `country` (ISO 3166-1 alpha-2) narrows the board to the people in it who show their flag. */
+export type BoardQuery = { period: Period; family: Family; metric: Metric; date?: string; country?: string }
 
 export type BoardEntry = {
   rank: number
@@ -99,6 +100,8 @@ export type Board = {
   periodTo: string
   participants: number
   entries: BoardEntry[]
+  /** Countries with people showing their flag on this board, most people first, for picking one. */
+  countries: { country: string; participants: number }[]
   mine: { rank: number | null; tokens: number; cost: number; commits: number } | null
 }
 

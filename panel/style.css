@@ -119,20 +119,11 @@ header { padding: 12px 14px 0; position: sticky; top: 0; background: var(--page)
   border-color: color-mix(in srgb, var(--badge) 45%, transparent); background: color-mix(in srgb, var(--badge) 12%, transparent);
 }
 
-/* Filter chips */
-/* The right edge fades out, so a row wider than the panel shows there is more to scroll to. */
-.chips {
-  display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 0 24px 1px 0;
-  mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
-}
-.chips::-webkit-scrollbar { display: none; }
-.chip {
-  flex: none; display: inline-flex; align-items: center; height: 26px; padding: 0 10px; border-radius: 999px;
-  border: 1px solid var(--border); background: var(--card); color: var(--muted-fg); cursor: pointer; white-space: nowrap;
-}
-.chip:hover:not(:disabled) { color: var(--fg); }
-.chip[aria-pressed="true"] { color: var(--orca-primary-foreground); background: var(--orca-primary); border-color: transparent; font-weight: 600; }
-.chip:disabled { opacity: 0.4; cursor: default; }
+/* Board filters: which AI and which country, side by side. */
+.filters { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.filters .select { width: 100%; min-width: 0; height: 30px; text-overflow: ellipsis; }
+.select:disabled { opacity: 0.5; cursor: default; }
+.detail-card > .button { align-self: flex-start; }
 .map-legend .key { display: inline-flex; align-items: center; margin-right: 6px; }
 
 /* Top models */
