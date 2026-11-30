@@ -4,7 +4,7 @@
 
 ## Install
 
-In Orca, open Settings → Plugins and search for **AI Token Ranking**, or run:
+AI Token Ranking is listed in Orca's community catalog. [Open in Orca](https://orca.dev/plugins/quddlr9015.ai-token-ranking?catalog=community) installs it from there (Orca asks once to add the community catalog), or after adding that catalog in Settings → Plugins, search for **AI Token Ranking**. It also installs straight from this repository:
 
 ```sh
 orca plugin install quddlr9015/ai-token-ranking
