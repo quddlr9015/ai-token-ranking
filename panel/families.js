@@ -1,18 +1,18 @@
 // Model makers in display order, with the label and colour the panel draws each in. The ids match
-// MAKERS in src/pricing.ts and the server's families. Colours are picked to stay apart from each
-// other on light and dark themes; "other" is a neutral grey.
+// MAKERS in src/pricing.ts and the server's families. Colours are bright and picked to stay apart
+// from each other on light and dark themes; "other" is a neutral grey.
 export const FAMILIES = {
-  claude: { label: 'Claude', color: '#e8764b' },
-  gpt: { label: 'GPT', color: '#4c6fff' },
-  gemini: { label: 'Gemini', color: '#9b5de5' },
-  grok: { label: 'Grok', color: '#64748b' },
-  deepseek: { label: 'DeepSeek', color: '#14a3b8' },
-  qwen: { label: 'Qwen', color: '#e0559b' },
-  kimi: { label: 'Kimi', color: '#2bb673' },
-  glm: { label: 'GLM', color: '#d4a017' },
-  mistral: { label: 'Mistral', color: '#c0392b' },
-  llama: { label: 'Llama', color: '#8d6e63' },
-  other: { label: 'Other', color: '#b4b4bc' }
+  claude: { label: 'Claude', color: '#ff8a5c' },
+  gpt: { label: 'GPT', color: '#4d8dff' },
+  gemini: { label: 'Gemini', color: '#a97cff' },
+  grok: { label: 'Grok', color: '#8193ad' },
+  deepseek: { label: 'DeepSeek', color: '#22c3e6' },
+  qwen: { label: 'Qwen', color: '#ff6bb0' },
+  kimi: { label: 'Kimi', color: '#2fd08a' },
+  glm: { label: 'GLM', color: '#ffc233' },
+  mistral: { label: 'Mistral', color: '#ff5a5f' },
+  llama: { label: 'Llama', color: '#c9956b' },
+  other: { label: 'Other', color: '#c4cad4' }
 }
 
 export const FAMILY_IDS = Object.keys(FAMILIES)
@@ -35,4 +35,6 @@ export function stackBar(parts, className = 'split') {
   return '<div class="' + className + '">' + parts.map((part) =>
     '<span style="width:' + part.share * 100 + '%;background:' + familyColor(part.family) + '"></span>').join('') + '</div>'
 }
+
+
 

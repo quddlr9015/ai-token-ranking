@@ -72,8 +72,11 @@ header { padding: 12px 14px 0; position: sticky; top: 0; background: var(--orca-
 
 /* 30-day stacked chart */
 .chart { display: flex; align-items: flex-end; gap: 2px; height: 110px; margin-top: 6px; }
-.bar { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column-reverse; border-radius: 3px 3px 0 0; overflow: hidden; }
-.bar:hover { opacity: 0.75; }
+.bar { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column-reverse; gap: 1px; }
+/* Each family's part lightens toward its top; the top part of a bar gets the rounded corners. */
+.bar > span { flex: none; background: linear-gradient(to top, var(--c), color-mix(in srgb, var(--c) 72%, #fff)); }
+.bar > span:last-child { border-radius: 4px 4px 0 0; }
+.bar:hover > span { filter: brightness(1.08) saturate(1.1); }
 .bar.empty::after { content: ""; height: 2px; background: var(--track); }
 .axis { display: flex; justify-content: space-between; color: var(--muted-fg); font-size: 11px; margin-top: 5px; }
 
@@ -226,10 +229,10 @@ footer .status { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsi
 .flag { font-size: 20px; line-height: 1; width: 24px; text-align: center; flex: none; }
 .row .who { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
 .row .who .line { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.split { display: flex; height: 5px; border-radius: 3px; overflow: hidden; background: var(--track); }
+.split { display: flex; gap: 2px; height: 5px; border-radius: 3px; overflow: hidden; background: var(--track); }
 
 /* World map */
-:root { --heat: #0f766e; --land: color-mix(in srgb, var(--fg) 10%, var(--card)); }
+:root { --heat: #14b8a6; --land: color-mix(in srgb, var(--fg) 10%, var(--card)); }
 .dark { --heat: #2dd4bf; }
 /* Room for the sticky header when a row scrolls the map back into view. */
 .map-card { scroll-margin-top: 96px; position: relative; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); overflow: hidden; }
@@ -313,6 +316,7 @@ footer .status { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsi
   .figure .value { font-size: 18px; }
   .row .cost { display: none; }
 }
+
 
 
 

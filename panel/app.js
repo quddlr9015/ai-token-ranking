@@ -122,7 +122,7 @@ function chart(days, totals, mix) {
     const segments = order.filter((family) => measure(day.families[family]) > 0)
     if (segments.length === 0) return '<div class="bar empty" title="' + esc(title) + '"></div>'
     return '<div class="bar" title="' + esc(title) + '">' + segments.map((family) =>
-      '<span style="height:' + (measure(day.families[family]) / peak) * 100 + '%;background:' + familyColor(family) + '"></span>').join('') + '</div>'
+      '<span style="height:' + (measure(day.families[family]) / peak) * 100 + '%;--c:' + familyColor(family) + '"></span>').join('') + '</div>'
   }).join('')
   const legend = order.map((family) => '<span>' + familyDot(family) + familyLabel(family) + '</span>').join('')
   return '<section><div class="section-head"><span class="title">' + t.last30 + '</span>' +
@@ -534,6 +534,7 @@ render()
 void loadBoard()
 // Keeps "updated 3 minutes ago" current.
 setInterval(render, 30_000)
+
 
 
 
