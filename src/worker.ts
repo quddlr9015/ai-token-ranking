@@ -1,6 +1,7 @@
 // The plugin's worker: scans the local Claude Code and Codex logs, prices them, uploads day totals
 // to the Token Rank server once signed in, keeps the status bar item current and answers the panel.
 // The status bar item makes Orca start this worker when the plugin is enabled and keep it running.
+import { execFile } from 'node:child_process'
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
@@ -12,6 +13,27 @@ import type {
   SignInIdentity, SignInProvider, Totals
 } from './protocol'
 import { scan, type DayTotals, type ScanResult } from './scan'
+
+/** Where the Orca CLI usually is; a worker's PATH may not include /usr/local/bin. */
+const ORCA_CLIS = ['orca', '/usr/local/bin/orca', '/Applications/Orca.app/Contents/Resources/bin/orca']
+/** The plugin's key from a catalog or a Git URL install, then from a local folder. */
+const PLUGIN_KEYS = ['quddlr9015.ai-token-ranking', 'local.ai-token-ranking']
+
+const runFile = (file: string, args: string[]) =>
+  new Promise<boolean>((resolve) => execFile(file, args, { timeout: 15_000 }, (failure) => resolve(!failure)))
+
+/**
+ * Shows the panel in Orca's right sidebar. Orca has no host call for it, and status bar items
+ * cannot open a popover yet (stablyai/orca#48088), so this asks the Orca CLI.
+ */
+async function showPanel(): Promise<boolean> {
+  for (const cli of ORCA_CLIS) {
+    for (const key of PLUGIN_KEYS) {
+      if (await runFile(cli, ['plugin', 'open', key, '--panel', 'ai-token-ranking'])) return true
+    }
+  }
+  return false
+}
 
 const TOKEN_KEY = 'session-token'
 // Renamed when the server's table gains makers, so a copy cached before is not used for a day.
@@ -56,7 +78,7 @@ type WorkerText = {
   today: (tokens: string, cost: string) => string
   weekRank: (rank: number) => string
   chase: (login: string, gap: string) => string
-  clickToRefresh: string
+  clickToOpen: string
   upTitle: (rank: number) => string
   passedBody: (login: string) => string
   movedUp: string
@@ -69,56 +91,56 @@ type WorkerText = {
 const WORKER_TEXT: Record<string, WorkerText> = {
   en: {
     today: (tokens, cost) => 'Today ' + tokens + ' tokens, ' + cost + ' estimated', weekRank: (rank) => '#' + rank + ' this week',
-    chase: (login, gap) => gap + ' to pass ' + login, clickToRefresh: 'click to refresh',
+    chase: (login, gap) => gap + ' to pass ' + login, clickToOpen: 'click to open',
     upTitle: (rank) => 'Up to #' + rank + ' this week', passedBody: (login) => 'You passed ' + login + '.', movedUp: 'You moved up.',
     someone: 'Someone', passedYouTitle: (login) => login + ' passed you', passedYouBody: (rank, gap) => 'You are #' + rank + ', ' + gap + ' tokens behind.',
     newAiTitle: (label) => 'New AI: ' + label, newAiBody: (count) => 'Your AI number ' + count + ' this month.'
   },
   ko: {
     today: (tokens, cost) => '오늘 ' + tokens + ' 토큰, 추정 ' + cost, weekRank: (rank) => '이번 주 ' + rank + '위',
-    chase: (login, gap) => login + '님까지 ' + gap, clickToRefresh: '누르면 새로고침',
+    chase: (login, gap) => login + '님까지 ' + gap, clickToOpen: '누르면 열기',
     upTitle: (rank) => '이번 주 ' + rank + '위로 올라섰어요', passedBody: (login) => login + '님을 추월했어요.', movedUp: '순위가 올랐어요.',
     someone: '누군가', passedYouTitle: (login) => login + '님이 나를 추월했어요', passedYouBody: (rank, gap) => '지금 ' + rank + '위, ' + gap + ' 토큰 차이예요.',
     newAiTitle: (label) => '새 AI 발견: ' + label, newAiBody: (count) => '이번 달 ' + count + '번째로 써 본 AI예요.'
   },
   ja: {
     today: (tokens, cost) => '今日 ' + tokens + ' トークン、推定 ' + cost, weekRank: (rank) => '今週 ' + rank + ' 位',
-    chase: (login, gap) => login + ' まであと ' + gap, clickToRefresh: 'クリックで更新',
+    chase: (login, gap) => login + ' まであと ' + gap, clickToOpen: 'クリックで開く',
     upTitle: (rank) => '今週 ' + rank + ' 位に上がりました', passedBody: (login) => login + ' を抜きました。', movedUp: '順位が上がりました。',
     someone: '誰か', passedYouTitle: (login) => login + ' に抜かれました', passedYouBody: (rank, gap) => '現在 ' + rank + ' 位、差は ' + gap + ' トークンです。',
     newAiTitle: (label) => '新しい AI: ' + label, newAiBody: (count) => '今月 ' + count + ' 個目の AI です。'
   },
   'zh-Hans': {
     today: (tokens, cost) => '今天 ' + tokens + ' tokens，约 ' + cost, weekRank: (rank) => '本周第 ' + rank + ' 名',
-    chase: (login, gap) => '距离 ' + login + ' 还差 ' + gap, clickToRefresh: '点击刷新',
+    chase: (login, gap) => '距离 ' + login + ' 还差 ' + gap, clickToOpen: '点击打开',
     upTitle: (rank) => '本周升到第 ' + rank + ' 名', passedBody: (login) => '你超过了 ' + login + '。', movedUp: '你的名次上升了。',
     someone: '有人', passedYouTitle: (login) => login + ' 超过了你', passedYouBody: (rank, gap) => '你现在第 ' + rank + ' 名，相差 ' + gap + ' tokens。',
     newAiTitle: (label) => '新 AI：' + label, newAiBody: (count) => '这是你本月用的第 ' + count + ' 个 AI。'
   },
   'zh-Hant': {
     today: (tokens, cost) => '今天 ' + tokens + ' tokens，約 ' + cost, weekRank: (rank) => '本週第 ' + rank + ' 名',
-    chase: (login, gap) => '距離 ' + login + ' 還差 ' + gap, clickToRefresh: '點擊重新整理',
+    chase: (login, gap) => '距離 ' + login + ' 還差 ' + gap, clickToOpen: '點擊開啟',
     upTitle: (rank) => '本週升到第 ' + rank + ' 名', passedBody: (login) => '你超過了 ' + login + '。', movedUp: '你的名次上升了。',
     someone: '有人', passedYouTitle: (login) => login + ' 超過了你', passedYouBody: (rank, gap) => '你現在第 ' + rank + ' 名，相差 ' + gap + ' tokens。',
     newAiTitle: (label) => '新 AI：' + label, newAiBody: (count) => '這是你本月用的第 ' + count + ' 個 AI。'
   },
   es: {
     today: (tokens, cost) => 'Hoy ' + tokens + ' tokens, ' + cost + ' estimados', weekRank: (rank) => '#' + rank + ' esta semana',
-    chase: (login, gap) => gap + ' para pasar a ' + login, clickToRefresh: 'haz clic para actualizar',
+    chase: (login, gap) => gap + ' para pasar a ' + login, clickToOpen: 'haz clic para abrir',
     upTitle: (rank) => 'Subes al #' + rank + ' esta semana', passedBody: (login) => 'Has pasado a ' + login + '.', movedUp: 'Has subido.',
     someone: 'Alguien', passedYouTitle: (login) => login + ' te ha pasado', passedYouBody: (rank, gap) => 'Vas #' + rank + ', a ' + gap + ' tokens.',
     newAiTitle: (label) => 'Nueva IA: ' + label, newAiBody: (count) => 'Tu IA número ' + count + ' este mes.'
   },
   fr: {
     today: (tokens, cost) => "Aujourd'hui " + tokens + ' tokens, ' + cost + ' estimés', weekRank: (rank) => 'n° ' + rank + ' cette semaine',
-    chase: (login, gap) => gap + ' pour dépasser ' + login, clickToRefresh: 'cliquer pour actualiser',
+    chase: (login, gap) => gap + ' pour dépasser ' + login, clickToOpen: 'cliquer pour ouvrir',
     upTitle: (rank) => 'Vous passez n° ' + rank + ' cette semaine', passedBody: (login) => 'Vous avez dépassé ' + login + '.', movedUp: 'Vous montez au classement.',
     someone: "Quelqu'un", passedYouTitle: (login) => login + ' vous a dépassé', passedYouBody: (rank, gap) => 'Vous êtes n° ' + rank + ', à ' + gap + ' tokens.',
     newAiTitle: (label) => 'Nouvelle IA : ' + label, newAiBody: (count) => 'Votre IA n° ' + count + ' ce mois-ci.'
   },
   de: {
     today: (tokens, cost) => 'Heute ' + tokens + ' Tokens, ' + cost + ' geschätzt', weekRank: (rank) => 'Platz ' + rank + ' diese Woche',
-    chase: (login, gap) => 'noch ' + gap + ' bis ' + login, clickToRefresh: 'klicken zum Aktualisieren',
+    chase: (login, gap) => 'noch ' + gap + ' bis ' + login, clickToOpen: 'klicken zum Öffnen',
     upTitle: (rank) => 'Diese Woche auf Platz ' + rank, passedBody: (login) => 'Du hast ' + login + ' überholt.', movedUp: 'Du bist aufgestiegen.',
     someone: 'Jemand', passedYouTitle: (login) => login + ' hat dich überholt', passedYouBody: (rank, gap) => 'Du bist auf Platz ' + rank + ', ' + gap + ' Tokens dahinter.',
     newAiTitle: (label) => 'Neue KI: ' + label, newAiBody: (count) => 'Deine KI Nummer ' + count + ' diesen Monat.'
@@ -380,7 +402,7 @@ export default function activate(orca: OrcaWorkerApi): void {
       text.today(parts[0]!, parts[1]!),
       current.weekRank ? text.weekRank(current.weekRank) : '',
       above ? text.chase(above.login, compact.format(above.gap)) : '',
-      text.clickToRefresh
+      text.clickToOpen
     ].filter(Boolean).join(' · ')
     await orca.host
       .call('statusBar.update', {
@@ -518,6 +540,12 @@ export default function activate(orca: OrcaWorkerApi): void {
   orca.commands.register('ai-token-ranking.refresh', async () => {
     await sync()
     return 'AI Token Ranking refreshed'
+  })
+
+  // The status bar item: show the panel, and refresh behind it.
+  orca.commands.register('ai-token-ranking.show', async () => {
+    void sync()
+    return (await showPanel()) ? 'AI Token Ranking' : 'Open AI Token Ranking from the right sidebar'
   })
 
   orca.panels.handle('overview.get', () => overview())

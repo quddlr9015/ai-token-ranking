@@ -16,7 +16,7 @@ The plugin runs a worker with your user account's access (to read AI tool logs a
 
 AI token usage, estimated cost and leaderboards in Orca, for every model maker: Claude, GPT, Gemini, Grok, DeepSeek, Qwen, Kimi, GLM, Mistral, Llama and others. It reads the logs of Claude Code, Codex, OpenCode, Gemini CLI and Qwen Code; a model counts under its maker whichever tool ran it. It uses the same Token Rank server and accounts as Bellwether for Herdr, so both clients count as one account and one machine.
 
-- **Status bar**: today's tokens, estimated cost, this week's rank and the tokens left to pass the person above you. Clicking it rescans and uploads.
+- **Status bar**: today's tokens, estimated cost, this week's rank and the tokens left to pass the person above you. Clicking it shows the panel in the right sidebar and rescans behind it; **AI Token Ranking: Refresh usage** in the command palette only rescans. Orca plugins cannot open a popover from the status bar yet ([stablyai/orca#48088](https://github.com/stablyai/orca/issues/48088)); once they can, the same panel will open there too.
 - **Notifications**: when someone passes you, when you pass someone, and when you use an AI for the first time this month. They can be turned off in Settings.
 - **AI explorer**: how many of the ten AI makers you used this month, with a rank from Starter to Master.
 - **Usage tab**: today, this week and this month, the last 30 days stacked by AI, each AI's share and this month's top models.

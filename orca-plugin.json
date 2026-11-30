@@ -1,9 +1,8 @@
 {
   "manifestVersion": 2,
   "id": "ai-token-ranking",
-  "publisher": "quddlr9015",
   "name": "AI Token Ranking",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "Token usage, cost and leaderboards for every AI you code with (Claude, GPT, Gemini, Grok, DeepSeek, Qwen and more), by person and by country on a world map. Reads Claude Code, Codex, OpenCode, Gemini CLI and Qwen Code logs.",
   "license": "MIT",
   "repository": "https://github.com/quddlr9015/ai-token-ranking",
@@ -53,6 +52,10 @@
       {
         "id": "ai-token-ranking.refresh",
         "title": "AI Token Ranking: Refresh usage"
+      },
+      {
+        "id": "ai-token-ranking.show",
+        "title": "AI Token Ranking: Show panel"
       }
     ],
     "statusBarItems": [
@@ -61,7 +64,7 @@
         "text": "…",
         "icon": "bar-chart-3",
         "tooltip": "AI Token Ranking",
-        "command": "ai-token-ranking.refresh"
+        "command": "ai-token-ranking.show"
       }
     ]
   },
