@@ -3,7 +3,7 @@
   "id": "ai-token-ranking",
   "publisher": "quddlr9015",
   "name": "AI Token Ranking",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "description": "Token usage, cost and leaderboards for every AI you code with (Claude, GPT, Gemini, Grok, DeepSeek, Qwen and more), by person and by country on a world map. Reads Claude Code, Codex, OpenCode, Gemini CLI and Qwen Code logs.",
   "license": "MIT",
   "repository": "https://github.com/quddlr9015/ai-token-ranking",
@@ -16,11 +16,11 @@
     {
       "path": "assets/screenshot-usage.png",
       "alt": "Usage tab with cost, a 30-day chart by AI, the AI mix and top models",
-      "caption": "See where your tokens go"
+      "caption": "Where your tokens go"
     },
     {
       "path": "assets/screenshot-ranking.png",
-      "alt": "Leaderboard with a podium, rank changes and the gap to the person above",
+      "alt": "Leaderboard with a podium, country flags, rank changes and the gap to the person above",
       "caption": "Climb the leaderboard"
     },
     {
