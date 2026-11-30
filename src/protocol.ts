@@ -25,6 +25,8 @@ export type Account = {
   shareCountry: boolean
   /** ISO 3166-1 alpha-2 code the server recorded from the latest upload, or null. */
   country: string | null
+  /** Whether the account shows its country's flag beside its login on the leaderboard. */
+  showFlag: boolean
   /** Signed in through the Herdr mod's session on this machine. */
   viaHerdr: boolean
 }
@@ -78,6 +80,8 @@ export type BoardEntry = {
   rank: number
   previousRank: number | null
   login: string
+  /** The account's country, only when it chose to show its flag. */
+  country: string | null
   tokens: number
   cost: number
   commits: number
@@ -122,7 +126,7 @@ declare module 'orca' {
     'auth.start': { output: Overview }
     'auth.cancel': { output: Overview }
     'auth.signOut': { output: Overview }
-    'account.set': { input: { listed?: boolean; shareCommits?: boolean; shareCountry?: boolean }; output: Overview }
+    'account.set': { input: { listed?: boolean; shareCommits?: boolean; shareCountry?: boolean; showFlag?: boolean }; output: Overview }
     'account.delete': { output: Overview }
     'alerts.set': { input: { on: boolean }; output: Overview }
   }
@@ -131,6 +135,7 @@ declare module 'orca' {
     'overview.changed': Overview
   }
 }
+
 
 
 

@@ -102,7 +102,7 @@ export default function activate(orca: OrcaWorkerApi): void {
   async function loadAccount(sessionToken: string): Promise<void> {
     const me = await request<Standing & {
       user: { login: string; avatar_url: string | null; country?: string | null }
-      settings: { listed: boolean; share_commits: boolean; share_country?: boolean }
+      settings: { listed: boolean; share_commits: boolean; share_country?: boolean; show_flag?: boolean }
     }>('GET', '/v1/me?period=week&metric=tokens', { token: sessionToken })
     account = {
       login: me.user.login,
@@ -111,6 +111,7 @@ export default function activate(orca: OrcaWorkerApi): void {
       shareCommits: me.settings.share_commits,
       // Servers older than the country board answer neither field.
       shareCountry: me.settings.share_country ?? true,
+      showFlag: me.settings.show_flag ?? false,
       country: me.user.country ?? null,
       viaHerdr: (await orca.secrets.get(TOKEN_KEY)) === null
     }
@@ -416,7 +417,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     const query = new URLSearchParams({ period, family: family === 'gpt' ? 'codex' : family, metric })
     if (date) query.set('date', date)
     const sessionToken = await token()
-    type Entry = { rank: number; previous_rank: number | null; login: string; tokens: number; cost_usd: number; commits: number }
+    type Entry = { rank: number; previous_rank: number | null; login: string; country?: string | null; tokens: number; cost_usd: number; commits: number }
     const [board, mine] = await Promise.all([
       request<{ period: { from: string; to: string }; participants: number; entries: Entry[] }>('GET', '/v1/leaderboard?' + query),
       sessionToken
@@ -431,6 +432,7 @@ export default function activate(orca: OrcaWorkerApi): void {
         rank: entry.rank,
         previousRank: entry.previous_rank,
         login: entry.login,
+        country: entry.country ?? null,
         tokens: entry.tokens,
         cost: entry.cost_usd,
         commits: entry.commits
@@ -502,11 +504,12 @@ export default function activate(orca: OrcaWorkerApi): void {
     return publish()
   })
 
-  orca.panels.handle('account.set', async ({ listed, shareCommits, shareCountry }: { listed?: boolean; shareCommits?: boolean; shareCountry?: boolean }) => {
+  orca.panels.handle('account.set', async ({ listed, shareCommits, shareCountry, showFlag }: { listed?: boolean; shareCommits?: boolean; shareCountry?: boolean; showFlag?: boolean }) => {
     const body: Record<string, boolean> = {}
     if (listed !== undefined) body.listed = listed
     if (shareCommits !== undefined) body.share_commits = shareCommits
     if (shareCountry !== undefined) body.share_country = shareCountry
+    if (showFlag !== undefined) body.show_flag = showFlag
     await request('PATCH', '/v1/me', { token: await signedIn(), body })
     // The server forgets the country when sharing is turned off and records it again on the next upload.
     if (account) {
@@ -515,6 +518,7 @@ export default function activate(orca: OrcaWorkerApi): void {
         listed: listed ?? account.listed,
         shareCommits: shareCommits ?? account.shareCommits,
         shareCountry: shareCountry ?? account.shareCountry,
+        showFlag: showFlag ?? account.showFlag,
         country: shareCountry === false ? null : account.country
       }
     }
@@ -550,6 +554,7 @@ export default function activate(orca: OrcaWorkerApi): void {
   })()
   setInterval(() => void sync(), AUTO_SYNC_MS)
 }
+
 
 
 

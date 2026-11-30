@@ -95,8 +95,10 @@ const en = {
   listedDetail: 'Your GitHub login, avatar and totals appear on public boards.',
   shareCommits: 'Share commit counts',
   shareCommitsDetail: 'Sends the first 16 characters of commit ids you authored. The server keeps only a hash.',
+  showFlag: 'Show my flag on the leaderboard',
+  showFlagDetail: "Puts your country's flag beside your login. Needs Count me in my country.",
   shareCountry: 'Count me in my country',
-  shareCountryDetail: (country) => 'Adds your usage to ' + country + "'s total. The server only ever shows a country's sum.",
+  shareCountryDetail: (country) => 'Adds your usage to ' + country + "'s total. Only the country's sum is shown, unless you show your flag.",
   unknownCountry: 'your country',
   signOut: 'Sign out',
   deleteData: 'Delete my data',
@@ -201,8 +203,10 @@ const ko = {
   listedDetail: 'GitHub 아이디, 아바타, 합계가 공개 리더보드에 나옵니다.',
   shareCommits: '커밋 수 공유',
   shareCommitsDetail: '내가 작성한 커밋 ID의 앞 16자를 보냅니다. 서버에는 해시만 남습니다.',
+  showFlag: '리더보드에 내 국기 표시',
+  showFlagDetail: '내 아이디 옆에 국가 국기를 보여 줍니다. 국가별 합계에 포함이 켜져 있어야 합니다.',
   shareCountry: '국가별 합계에 포함',
-  shareCountryDetail: (country) => '내 사용량을 ' + country + ' 합계에 더합니다. 서버는 국가 합계만 공개합니다.',
+  shareCountryDetail: (country) => '내 사용량을 ' + country + ' 합계에 더합니다. 국기 표시를 켜지 않으면 국가 합계만 공개됩니다.',
   unknownCountry: '내 국가',
   signOut: '로그아웃',
   deleteData: '내 데이터 삭제',
@@ -214,6 +218,7 @@ const ko = {
 export function stringsFor(locale) {
   return String(locale).toLowerCase().startsWith('ko') ? ko : en
 }
+
 
 
 

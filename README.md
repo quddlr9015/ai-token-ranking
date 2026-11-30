@@ -22,7 +22,7 @@ AI token usage, estimated cost and leaderboards in Orca, for every model maker: 
 - **Usage tab**: today, this week and this month, the last 30 days stacked by AI, each AI's share and this month's top models.
 - **Ranking tab**: daily, weekly and monthly boards for all models or one maker, by tokens or (all models) by commits, with rank changes and earlier periods.
 - **Countries** (in the Ranking tab): a flat world map (Equal Earth) shaded by usage in five steps, or coloured by the AI each country uses most. Clicking a country or its row opens a card with its tokens, cost, per-member usage and split by AI; the country ranking follows. Small countries and city-states are shown as dots. The map zooms with Cmd/Ctrl + scroll, a trackpad pinch, a double-click or its + and − buttons, and pans by dragging; picking a country from the ranking zooms to it. Needs the ranking server's `/v1/countries`.
-- **Settings tab**: GitHub sign-in, leaderboard visibility, commit sharing, sign out and data deletion.
+- **Settings tab**: GitHub sign-in, leaderboard visibility, commit sharing, counting toward your country, showing your flag beside your login (off by default), notifications, sign out and data deletion.
 
 The panel follows Orca's language (Korean or English).
 
@@ -53,5 +53,6 @@ State lives in `~/.local/state/ai-token-ranking/ledger.json`; the session token 
 
 
 Prices come from the ranking server's table (Claude, GPT, Gemini, Grok, Kimi, GLM, DeepSeek). Makers without prices there (Qwen, Mistral, Llama, other) count tokens at no cost. Rows from OpenCode, Gemini CLI and Qwen Code are uploaded only to a server whose `/v1/health` lists those tools.
+
 
 

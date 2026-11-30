@@ -74,6 +74,9 @@ function ago(ms) {
   return relative.format(Math.round(seconds / 86400), 'day')
 }
 
+/** A flag after a login, for accounts that chose to show theirs. */
+const loginFlag = (country) => (country ? '<span class="login-flag" title="' + esc(countryName(country)) + '">' + flag(country) + '</span>' : '')
+
 function avatar(login, size) {
   let hash = 0
   for (const char of login) hash = (hash * 31 + char.charCodeAt(0)) >>> 0
@@ -222,7 +225,8 @@ function meCard(overview, board) {
   const place = mine && mine.rank
     ? '<div class="big num">#' + mine.rank + '</div><div class="of">' + t.of(count(board.participants)) + '</div>'
     : '<div class="of">' + t.unranked + '</div>'
-  return '<div class="me">' + avatar(login, 40) + '<div class="who"><div class="login">' + esc(login) + '</div><div class="detail num">' + detail + '</div>' + gap + '</div>' +
+  const ownFlag = overview.account.showFlag && overview.account.shareCountry ? loginFlag(overview.account.country) : ''
+  return '<div class="me">' + avatar(login, 40) + '<div class="who"><div class="login">' + esc(login) + ownFlag + '</div><div class="detail num">' + detail + '</div>' + gap + '</div>' +
     '<div class="place">' + place + '</div></div>'
 }
 
@@ -233,7 +237,7 @@ function podium(entries) {
     const entry = entries[index]
     const medal = MEDALS[index]
     return '<div class="step"><span class="ring" style="background:' + medal.color + '">' + avatar(entry.login, size) + '</span>' +
-      '<span class="login">' + esc(entry.login) + '</span><span class="amount num">' + amountOf(entry) + '</span>' +
+      '<span class="login">' + esc(entry.login) + loginFlag(entry.country) + '</span><span class="amount num">' + amountOf(entry) + '</span>' +
       '<span class="cost num">' + money(entry.cost) + '</span>' +
       '<span class="base" style="height:' + base + 'px;background:color-mix(in srgb, ' + medal.color + ' 24%, transparent)">' + entry.rank + '</span></div>'
   }).join('') + '</div>'
@@ -250,7 +254,7 @@ function change(entry) {
 function rows(entries, me) {
   return '<div class="rows">' + entries.map((entry) =>
     '<div class="row' + (entry.login === me ? ' mine' : '') + '"><span class="place num">' + entry.rank + '</span>' + avatar(entry.login, 22) +
-    '<span class="login">' + esc(entry.login) + (entry.login === me ? '<span class="you">' + t.you + '</span>' : '') + '</span>' +
+    '<span class="login">' + esc(entry.login) + loginFlag(entry.country) + (entry.login === me ? '<span class="you">' + t.you + '</span>' : '') + '</span>' +
     change(entry) + '<span class="cost num">' + money(entry.cost) + '</span><span class="amount num">' + amountOf(entry) + '</span></div>'
   ).join('') + '</div>'
 }
@@ -346,9 +350,9 @@ function rankingTab(overview) {
 
 // ---- Settings ----
 
-function setting(action, title, detail, checked) {
-  return '<div class="setting"><div class="text"><div class="title">' + title + '</div><div class="detail">' + detail + '</div></div>' +
-    '<button class="switch" role="switch" aria-checked="' + checked + '" aria-label="' + esc(title) + '" data-action="' + action + '"></button></div>'
+function setting(action, title, detail, checked, disabled = false) {
+  return '<div class="setting' + (disabled ? ' disabled' : '') + '"><div class="text"><div class="title">' + title + '</div><div class="detail">' + detail + '</div></div>' +
+    '<button class="switch" role="switch" aria-checked="' + checked + '" aria-label="' + esc(title) + '" data-action="' + action + '"' + (disabled ? ' disabled' : '') + '></button></div>'
 }
 
 function settingsTab(overview) {
@@ -365,7 +369,8 @@ function settingsTab(overview) {
     setting('toggle-listed', t.listed, t.listedDetail, account.listed) +
     setting('toggle-commits', t.shareCommits, t.shareCommitsDetail, account.shareCommits) +
     alertsSetting +
-    setting('toggle-country', t.shareCountry, t.shareCountryDetail(account.country ? flag(account.country) + ' ' + esc(countryName(account.country)) : t.unknownCountry), account.shareCountry) + '</div>' +
+    setting('toggle-country', t.shareCountry, t.shareCountryDetail(account.country ? flag(account.country) + ' ' + esc(countryName(account.country)) : t.unknownCountry), account.shareCountry) +
+    setting('toggle-flag', t.showFlag, t.showFlagDetail, account.showFlag && account.shareCountry, !account.shareCountry) + '</div>' +
     '<div class="rule"></div><div class="buttons"><button class="button" data-action="signout">' + t.signOut + '</button>' + deleteButtons + '</div>' +
     notice(t.privacyTitle, t.privacy)
 }
@@ -501,6 +506,7 @@ const ACTIONS = {
   'toggle-commits': () => run('account.set', { shareCommits: !state.overview.account.shareCommits }),
   'toggle-country': () => run('account.set', { shareCountry: !state.overview.account.shareCountry }),
   'toggle-alerts': () => run('alerts.set', { on: !state.overview.alerts }),
+  'toggle-flag': () => run('account.set', { showFlag: !state.overview.account.showFlag }),
   signout: () => run('auth.signOut'),
   delete: () => { state.confirmingDelete = true; render() },
   'delete-cancel': () => { state.confirmingDelete = false; render() },
@@ -528,6 +534,8 @@ render()
 void loadBoard()
 // Keeps "updated 3 minutes ago" current.
 setInterval(render, 30_000)
+
+
 
 
 
