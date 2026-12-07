@@ -17,7 +17,8 @@ export type SignInIdentity = { provider: SignInProvider; subject: string; name: 
 export type FamilyUsage = { tokens: number; cost: number }
 /** Usage per maker; makers without usage are left out. */
 export type FamilySplit = Partial<Record<Maker, FamilyUsage>>
-export type DayUsage = { day: string; families: FamilySplit }
+/** A UTC day's usage per maker, and the model that used the most tokens that day (null without usage). */
+export type DayUsage = { day: string; families: FamilySplit; model: string | null }
 
 export type ModelUsage = { model: string; family: Maker; tokens: number; cost: number }
 
@@ -146,6 +147,11 @@ declare module 'orca' {
     /** Scans the logs again and uploads when signed in. */
     'overview.refresh': { output: Overview }
     'board.get': { input: BoardQuery; output: Board }
+    /**
+     * The all-model token board of each of the last `days` UTC days, oldest first, worldwide or of one league.
+     * Days before yesterday no longer change, so the worker keeps them.
+     */
+    'history.get': { input: { days: number; league?: number }; output: Board[] }
     /** Usage summed per country, with the Claude/Codex split. */
     'countries.get': { input: { period: Period; date?: string }; output: CountryBoard }
     /** The leagues the signed-in user is in. */

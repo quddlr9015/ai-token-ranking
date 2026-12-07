@@ -204,6 +204,8 @@ export default function activate(orca: OrcaWorkerApi): void {
   let alerts = true
   let text: WorkerText = WORKER_TEXT[matchLanguage(Intl.DateTimeFormat().resolvedOptions().locale)]!
   const avatarCache = new Map<string, string>()
+  /** Day boards that no longer change, by account, league (or "all") and day. */
+  const dayBoardCache = new Map<string, Board>()
   let uploadedAt: number | null = null
   let deviceFlow: DeviceFlow | null = null
   let signInProviders: SignInProvider[] = ['github']
@@ -355,27 +357,30 @@ export default function activate(orca: OrcaWorkerApi): void {
 
     for (const [day, data] of Object.entries(scanResult?.days ?? {})) {
       const totals: Totals = { tokens: 0, cost: 0, commits: data.commits.length }
-      const usage: DayUsage = { day, families: {} }
+      const usage: DayUsage = { day, families: {}, model: null }
+      const dayModels = new Map<string, number>()
       for (const row of data.usage) {
         const tokens = totalTokens(row)
         const cost = pricing ? costMicros(pricing, row, day) / 1e6 : 0
         const family = modelMaker(row.model)
+        const model = normalizeModel(row.model)
         totals.tokens += tokens
         totals.cost += cost
         const split = (usage.families[family] ??= { tokens: 0, cost: 0 })
         split.tokens += tokens
         split.cost += cost
+        dayModels.set(model, (dayModels.get(model) ?? 0) + tokens)
         if (day >= since30) {
           const share = (mix[family] ??= { tokens: 0, cost: 0 })
           share.tokens += tokens
           share.cost += cost
-          const model = normalizeModel(row.model)
           const known = models.get(model) ?? { model, family, tokens: 0, cost: 0 }
           known.tokens += tokens
           known.cost += cost
           models.set(model, known)
         }
       }
+      usage.model = [...dayModels].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null
       perDay.set(day, usage)
       const ranges = [[today, day === todayDay], [week, day >= thisWeek], [month, day.startsWith(thisMonth)], [last30, day >= since30]] as const
       for (const [range, inRange] of ranges) {
@@ -397,7 +402,7 @@ export default function activate(orca: OrcaWorkerApi): void {
       last30,
       recent: Array.from({ length: 30 }, (_, index) => {
         const day = utcDay(now - (29 - index) * DAY_MS)
-        return perDay.get(day) ?? { day, families: {} }
+        return perDay.get(day) ?? { day, families: {}, model: null }
       }),
       topModels: [...models.values()].sort((a, b) => b.tokens - a.tokens).slice(0, 5),
       mix: Object.entries(mix)
@@ -573,7 +578,7 @@ export default function activate(orca: OrcaWorkerApi): void {
 
   orca.panels.handle('overview.refresh', () => sync())
 
-  orca.panels.handle('board.get', async ({ period, family, metric, date, country, league }: BoardQuery) => {
+  async function fetchBoard({ period, family, metric, date, country, league }: BoardQuery): Promise<Board> {
     // Servers from before every maker had a board call GPT "codex"; newer ones accept that name too.
     const query = new URLSearchParams({ period, family: family === 'gpt' ? 'codex' : family, metric })
     if (date) query.set('date', date)
@@ -612,6 +617,28 @@ export default function activate(orca: OrcaWorkerApi): void {
       mine: mine && standingOf(mine)
     }
     return result
+  }
+
+  orca.panels.handle('board.get', (query: BoardQuery) => fetchBoard(query))
+
+  orca.panels.handle('history.get', async ({ days, league }: { days: number; league?: number }) => {
+    const now = Date.now()
+    const yesterday = utcDay(now - DAY_MS)
+    const dates = Array.from({ length: days }, (_, index) => utcDay(now - (days - 1 - index) * DAY_MS))
+    const boards: Board[] = []
+    // Four days at a time, so a first look does not send every request at once.
+    for (let start = 0; start < dates.length; start += 4) {
+      const batch = dates.slice(start, start + 4).map(async (date) => {
+        const key = (account?.login ?? '') + '|' + (league ?? 'all') + '|' + date
+        const known = dayBoardCache.get(key)
+        if (known) return known
+        const board = await fetchBoard({ period: 'day', family: 'all', metric: 'tokens', date, league })
+        if (date < yesterday) dayBoardCache.set(key, board)
+        return board
+      })
+      boards.push(...(await Promise.all(batch)))
+    }
+    return boards
   })
 
   orca.panels.handle('leagues.get', async () => {
