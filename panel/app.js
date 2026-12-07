@@ -1,4 +1,4 @@
-// The AI Token Ranking panel: draws what the worker (src/worker.ts) reports and sends the person's
+// The League of Tokens panel: draws what the worker (src/worker.ts) reports and sends the person's
 // choices back with orca.plugin.request. The whole panel is redrawn from `state` on each change.
 import { FAMILIES, FAMILY_IDS, familyColor, familyDot, rankSplit, stackBar } from './families.js'
 import { createMap, usageColor, usageStep } from './map.js'
@@ -549,7 +549,7 @@ function render() {
   const focused = document.activeElement?.id ? document.activeElement : null
   const caret = focused && [focused.selectionStart, focused.selectionEnd]
   app.innerHTML =
-    '<header><div class="brand">' + icon('logo', 18) + 'AI Token Ranking' +
+    '<header><div class="brand">' + icon('logo', 18) + 'League of Tokens' +
     (overview.weekRank ? '<span class="rank-pill num">' + t.weekRank(overview.weekRank) + '</span>' : '') + '</div>' +
     '<nav class="tabs" role="tablist">' + tabs.map(([id, label]) =>
       '<button class="tab" role="tab" data-action="tab" data-value="' + id + '" aria-selected="' + (state.prefs.tab === id) + '">' + icon(id, 15) + label + '</button>'

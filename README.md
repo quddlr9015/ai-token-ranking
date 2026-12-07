@@ -1,10 +1,12 @@
-# AI Token Ranking for Orca
+# League of Tokens for Orca
 
-![AI Token Ranking](assets/cover.png)
+Formerly AI Token Ranking. The plugin id stays `quddlr9015.ai-token-ranking`, so existing installs keep updating. The same account and leaderboard are in [League of Tokens for macOS and Windows](https://github.com/quddlr9015/league-of-tokens) and the Herdr mod.
+
+![League of Tokens](assets/cover.png)
 
 ## Install
 
-AI Token Ranking is listed in Orca's community catalog. [Open in Orca](https://orca.dev/plugins/quddlr9015.ai-token-ranking?catalog=community) installs it from there (Orca asks once to add the community catalog), or after adding that catalog in Settings → Plugins, search for **AI Token Ranking**. It also installs straight from this repository:
+League of Tokens is listed in Orca's community catalog. [Open in Orca](https://orca.dev/plugins/quddlr9015.ai-token-ranking?catalog=community) installs it from there (Orca asks once to add the community catalog), or after adding that catalog in Settings → Plugins, search for **AI Token Ranking**. It also installs straight from this repository:
 
 ```sh
 orca plugin install quddlr9015/ai-token-ranking
@@ -16,7 +18,7 @@ The plugin runs a worker with your user account's access (to read AI tool logs a
 
 AI token usage, estimated cost and leaderboards in Orca, for every model maker: Claude, GPT, Gemini, Grok, DeepSeek, Qwen, Kimi, GLM, Mistral, Llama and others. It reads the logs of Claude Code, Codex, OpenCode, Gemini CLI and Qwen Code; a model counts under its maker whichever tool ran it. It uses the same Token Rank server and accounts as Bellwether for Herdr, so both clients count as one account and one machine.
 
-- **Status bar**: today's tokens, estimated cost, this week's rank and the tokens left to pass the person above you. Clicking it shows the panel in the right sidebar and rescans behind it; **AI Token Ranking: Refresh usage** in the command palette only rescans. Orca plugins cannot open a popover from the status bar yet ([stablyai/orca#48088](https://github.com/stablyai/orca/issues/48088)); once they can, the same panel will open there too.
+- **Status bar**: today's tokens, estimated cost, this week's rank and the tokens left to pass the person above you. Clicking it shows the panel in the right sidebar and rescans behind it; **League of Tokens: Refresh usage** in the command palette only rescans. Orca plugins cannot open a popover from the status bar yet ([stablyai/orca#48088](https://github.com/stablyai/orca/issues/48088)); once they can, the same panel will open there too.
 - **Notifications**: when someone passes you, when you pass someone, and when you use an AI for the first time this month. They can be turned off in Settings.
 - **AI explorer**: how many of the ten AI makers you used this month, with a rank from Starter to Master.
 - **Usage tab**: today, this week and this month, the last 30 days stacked by AI, each AI's share and this month's top models.

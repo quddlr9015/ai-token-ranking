@@ -539,13 +539,13 @@ export default function activate(orca: OrcaWorkerApi): void {
 
   orca.commands.register('ai-token-ranking.refresh', async () => {
     await sync()
-    return 'AI Token Ranking refreshed'
+    return 'League of Tokens refreshed'
   })
 
   // The status bar item: show the panel, and refresh behind it.
   orca.commands.register('ai-token-ranking.show', async () => {
     void sync()
-    return (await showPanel()) ? 'AI Token Ranking' : 'Open AI Token Ranking from the right sidebar'
+    return (await showPanel()) ? 'League of Tokens' : 'Open League of Tokens from the right sidebar'
   })
 
   orca.panels.handle('overview.get', () => overview())

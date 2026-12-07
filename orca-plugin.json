@@ -1,15 +1,15 @@
 {
   "manifestVersion": 2,
   "id": "ai-token-ranking",
-  "name": "AI Token Ranking",
-  "version": "1.5.0",
+  "name": "League of Tokens",
+  "version": "1.6.0",
   "description": "Token usage, cost and leaderboards for every AI you code with (Claude, GPT, Gemini, Grok, DeepSeek, Qwen and more), by person and by country on a world map. Reads Claude Code, Codex, OpenCode, Gemini CLI and Qwen Code logs.",
   "license": "MIT",
   "repository": "https://github.com/quddlr9015/ai-token-ranking",
   "icon": "assets/icon.png",
   "cover": {
     "path": "assets/cover.png",
-    "alt": "AI Token Ranking: usage by AI and a world map of usage by country"
+    "alt": "League of Tokens: usage by AI and a world map of usage by country"
   },
   "screenshots": [
     {
@@ -43,7 +43,7 @@
     "panels": [
       {
         "id": "ai-token-ranking",
-        "title": "AI Token Ranking",
+        "title": "League of Tokens",
         "icon": "bar-chart-3",
         "entry": "panel/index.html"
       }
@@ -51,11 +51,11 @@
     "commands": [
       {
         "id": "ai-token-ranking.refresh",
-        "title": "AI Token Ranking: Refresh usage"
+        "title": "League of Tokens: Refresh usage"
       },
       {
         "id": "ai-token-ranking.show",
-        "title": "AI Token Ranking: Show panel"
+        "title": "League of Tokens: Show panel"
       }
     ],
     "statusBarItems": [
@@ -63,7 +63,7 @@
         "id": "today",
         "text": "…",
         "icon": "bar-chart-3",
-        "tooltip": "AI Token Ranking",
+        "tooltip": "League of Tokens",
         "command": "ai-token-ranking.show"
       }
     ]

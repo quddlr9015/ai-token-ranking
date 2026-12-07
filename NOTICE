@@ -1,4 +1,4 @@
-AI Token Ranking includes or adapts work from:
+League of Tokens (the AI Token Ranking plugin) includes or adapts work from:
 
 - Bellwether for Herdr (https://github.com/quddlr9015/herdr-bellwether, MIT): the log counting
   rules for Claude Code and Codex and the pricing calculation in src/pricing.ts.

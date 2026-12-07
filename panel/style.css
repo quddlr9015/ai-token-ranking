@@ -1,4 +1,4 @@
-/* AI Token Ranking panel. Surfaces, text and borders come from Orca's theme variables, so the panel
+/* League of Tokens panel. Surfaces, text and borders come from Orca's theme variables, so the panel
    follows light and dark; the AI family colours (panel/families.js) and medal colours are fixed and read on both. */
 :root {
   --accent: #17794c;
