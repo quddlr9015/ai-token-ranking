@@ -93,7 +93,8 @@ const providerIcon = (provider, size = 15) => (provider === 'google'
   ? '<svg width="' + size + '" height="' + size + '" viewBox="0 0 48 48" aria-hidden="true">' + GOOGLE_G + '</svg>'
   : icon('github', size))
 /** Same rule as the server: 3 to 39 letters, digits and hyphens, a letter or digit at each end. */
-const LOGIN_PATTERN = /^[A-Za-z0-9][A-Za-z0-9-]{1,37}[A-Za-z0-9]$/
+/** The server's rule: 2 to 39 letters of any language, digits and hyphens, starting and ending with a letter or digit. */
+const LOGIN_PATTERN = /^[\p{L}\p{N}][\p{L}\p{M}\p{N}-]{0,37}[\p{L}\p{M}\p{N}]$/u
 
 /** Text from the worker or the server goes into the page only through this. */
 const esc = (value) =>
@@ -136,7 +137,7 @@ function avatar(login, size, url = null) {
   let hash = 0
   for (const char of login) hash = (hash * 31 + char.charCodeAt(0)) >>> 0
   const color = AVATAR_COLORS[hash % AVATAR_COLORS.length]
-  return '<span class="avatar" style="' + style + ';font-size:' + Math.round(size * 0.42) + 'px;background:' + color + '">' + esc(login.slice(0, 1)) + '</span>'
+  return '<span class="avatar" style="' + style + ';font-size:' + Math.round(size * 0.42) + 'px;background:' + color + '">' + esc(Array.from(login)[0] ?? '') + '</span>'
 }
 
 /** A dropdown whose choice goes to the change handler under `name`; options are [value, label] pairs. */
@@ -1018,7 +1019,7 @@ document.addEventListener('submit', (event) => {
   }
   if (event.target.dataset.form !== 'login') return
   event.preventDefault()
-  void saveLogin(new FormData(event.target).get('login').trim())
+  void saveLogin(new FormData(event.target).get('login').trim().normalize('NFC'))
 })
 
 document.addEventListener('keydown', (event) => {
