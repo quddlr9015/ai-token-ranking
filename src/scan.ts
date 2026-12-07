@@ -7,7 +7,7 @@ import { createReadStream } from 'node:fs'
 import { mkdir, readdir, readFile, rename, stat, writeFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { delimiter, join } from 'node:path'
 import { createInterface } from 'node:readline'
 import type { Provider, UsageRow } from './pricing'
 
@@ -142,8 +142,9 @@ function readCodexLine(ledger: Ledger, line: string, state: CodexFileState, cwds
 
 /** ripgrep prints only the lines that can hold usage, which is far faster than reading every line in Node. */
 function findRipgrep(): string | null {
+  const name = process.platform === 'win32' ? 'rg.exe' : 'rg'
   const candidates = [
-    ...(process.env.PATH ?? '').split(':').map((dir) => join(dir, 'rg')),
+    ...(process.env.PATH ?? '').split(delimiter).map((dir) => join(dir, name)),
     '/opt/homebrew/bin/rg',
     '/usr/local/bin/rg'
   ]
