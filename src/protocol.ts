@@ -40,8 +40,6 @@ export type Account = {
   hasCustomAvatar: boolean
   /** The sign-in picture (GitHub's, else Google's), offered in Settings even while another is shown. */
   githubAvatarUrl: string | null
-  /** Signed in through the Herdr mod's session on this machine. */
-  viaHerdr: boolean
 }
 
 export type Overview = {
@@ -155,6 +153,8 @@ declare module 'orca' {
     'league.create': { input: { name: string }; output: League }
     /** Joins with an invite code or invite link; fails with "no_league", "league_full" or "too_many_leagues". */
     'league.join': { input: { code: string }; output: League }
+    /** Renames the league; only its owner can, others get "not_owner". */
+    'league.rename': { input: { id: number; name: string }; output: League }
     /** Leaves the league; for its owner this deletes it. */
     'league.leave': { input: { id: number }; output: null }
     /** Starts a provider's device flow; with `link`, the sign-in is added to the signed-in account. */

@@ -28,7 +28,7 @@ const MEDALS = [
 ]
 /** Invite links open the server's invite page, which shows the code and how to join. */
 const INVITE_ORIGIN = 'https://leagueoftokens.kohanacloud.com/join/'
-const LEAGUE_ERRORS = ['no_league', 'league_full', 'too_many_leagues', 'bad_invite_code', 'bad_league_name']
+const LEAGUE_ERRORS = ['no_league', 'league_full', 'too_many_leagues', 'bad_invite_code', 'bad_league_name', 'not_owner']
 
 const state = {
   overview: null,
@@ -74,6 +74,8 @@ const ICONS = {
   right: '<path d="m9 18 6-6-6-6"/>',
   close: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
   plus: '<path d="M12 5v14"/><path d="M5 12h14"/>',
+  link: '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
+  check: '<path d="M20 6 9 17l-5-5"/>',
   github: '<path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.403 5.403 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4"/><path d="M9 18c-4.51 2-5-2-7-2"/>',
   lock: '<rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>'
 }
@@ -460,8 +462,9 @@ function boardSection(board, filters, note) {
 }
 
 const currentLeague = () => state.leagues?.find((league) => league.id === state.prefs.league) ?? state.leagues?.[0] ?? null
+const shownCode = (league) => league.inviteCode.slice(0, 4) + '-' + league.inviteCode.slice(4)
 
-/** The leagues tab: an invitation to make or join one, or the chosen league's invite, board and leave button. */
+/** The leagues tab: an invitation to make or join one, or the chosen league with its invite and board. */
 function leaguesView(overview) {
   if (!overview.account) return signInCard(overview)
   const error = state.boardError ? notice(t.boardFailed, state.boardError, 'error') : ''
@@ -473,38 +476,55 @@ function leaguesView(overview) {
       '<button class="button" data-action="league-dialog" data-value="join">' + t.leagueJoin + '</button></div></section>' + error
   }
   const choices = state.leagues.map((item) => [String(item.id), item.name + ' · ' + t.leagueMembers(count(item.members))])
-  const code = league.inviteCode.slice(0, 4) + '-' + league.inviteCode.slice(4)
-  const head = '<section class="stack"><div class="league-pick">' + dropdown('league', t.leagues, choices, String(league.id)) +
-    '<button class="icon-button" data-action="league-dialog" data-value="create" aria-label="' + t.leagueAdd + '" title="' + t.leagueAdd + '">' + icon('plus', 16) + '</button></div>' +
-    '<div class="invite"><div><div class="muted small">' + t.leagueInvite + '</div><div class="invite-code num">' + code + '</div></div>' +
-    '<button class="button" data-action="league-copy">' + (state.inviteCopied ? t.leagueCopied : t.leagueCopyLink) + '</button></div>' +
-    '<input id="invite-link" class="input invite-link" readonly value="' + esc(INVITE_ORIGIN + code) + '" aria-label="' + t.leagueCopyLink + '"></section>'
-  const parts = [head]
+  const iconButton = (action, value, name, label) =>
+    '<button class="icon-button" data-action="' + action + '"' + (value ? ' data-value="' + value + '"' : '') + ' aria-label="' + label + '" title="' + label + '">' + icon(name, 16) + '</button>'
+  const parts = ['<div class="league-head"><div class="league-pick">' + dropdown('league', t.leagues, choices, String(league.id)) +
+    iconButton('league-copy', '', state.inviteCopied ? 'check' : 'link', t.leagueCopyLink) +
+    iconButton('league-dialog', 'settings', 'settings', t.leagueSettings) +
+    iconButton('league-dialog', 'create', 'plus', t.leagueAdd) + '</div>' +
+    '<div class="muted small">' + (state.inviteCopied ? t.leagueCopied : t.leagueInvite + ' <span class="num">' + shownCode(league) + '</span>') + '</div></div>']
   const board = state.leagueBoard
   if (board) parts.push('<section>' + meCard(overview, board) + '</section>')
-  parts.push(boardSection(board, familyDropdown(), '<div class="muted small">' + t.leagueVisibility + '</div>'))
+  parts.push(boardSection(board, familyDropdown(), ''))
   parts.push(error)
-  const leaveLabel = league.owner ? t.leagueDelete : t.leagueLeave
-  parts.push(state.confirmingLeave
-    ? '<div class="danger-row"><span class="small">' + (league.owner ? t.leagueDeleteConfirm : t.leagueLeaveConfirm)(esc(league.name)) + '</span>' +
-      '<button class="button danger solid" data-action="league-leave-confirm">' + leaveLabel + '</button>' +
-      '<button class="button ghost" data-action="league-leave-cancel">' + t.cancel + '</button></div>'
-    : '<div class="danger-row"><button class="button ghost danger" data-action="league-leave">' + leaveLabel + '</button></div>')
   return parts.join('')
 }
 
-/** The window for making a league or joining one with a code, over the Ranking tab. */
+/** The window over the Ranking tab for making a league, joining one with a code, or a league's settings. */
 function leagueDialog() {
+  if (state.leagueDialog === 'settings') return leagueSettings(currentLeague())
   const creating = state.leagueDialog === 'create'
   const hint = state.leagueError
     ? '<div class="small error-text">' + esc(state.leagueError) + '</div>'
-    : '<div class="muted small">' + (creating ? t.leagueCreateHint : t.leagueJoinHint) + '</div>'
+    : '<div class="muted small">' + (creating ? t.leagueCreateHint : t.leagueJoinHint + ' ' + t.leagueVisibility) + '</div>'
   return '<div class="picker-backdrop"><form class="picker" data-form="league" role="dialog" aria-modal="true" aria-label="' + t.leaguesTitle + '">' +
     '<div class="picker-head">' + segmented('league-dialog', [['create', t.leagueCreate], ['join', t.leagueJoin]], state.leagueDialog) +
     '<button type="button" class="icon-button" data-action="overlay-close" aria-label="' + t.close + '">' + icon('close', 15) + '</button></div>' +
     '<input id="league-input" class="input" name="value" value="' + esc(state.leagueDraft) + '" maxlength="' + (creating ? 40 : 200) + '"' +
     ' placeholder="' + (creating ? t.leagueNamePlaceholder : t.leagueCodePlaceholder) + '" autocomplete="off" spellcheck="false" data-input="league">' +
     hint + '<button class="button primary" type="submit">' + (creating ? t.leagueCreate : t.leagueJoin) + '</button></form></div>'
+}
+
+/** A league's settings: its owner renames or deletes it, a member leaves it. */
+function leagueSettings(league) {
+  const leaveLabel = league.owner ? t.leagueDelete : t.leagueLeave
+  const rename = league.owner
+    ? '<label class="title small" for="league-input">' + t.leagueNamePlaceholder + '</label>' +
+      '<div class="league-pick"><input id="league-input" class="input" name="value" value="' + esc(state.leagueDraft) + '" maxlength="40" autocomplete="off" spellcheck="false" data-input="league">' +
+      '<button class="button" type="submit"' + (state.leagueDraft.trim() === league.name ? ' disabled' : '') + ' data-league-save>' + t.save + '</button></div>' +
+      (state.leagueError ? '<div class="small error-text">' + esc(state.leagueError) + '</div>' : '')
+    : '<div class="title">' + esc(league.name) + '</div>'
+  const leave = state.confirmingLeave
+    ? '<div class="small">' + (league.owner ? t.leagueDeleteConfirm : t.leagueLeaveConfirm)(esc(league.name)) + '</div>' +
+      '<div class="danger-row"><button type="button" class="button ghost" data-action="league-leave-cancel">' + t.cancel + '</button>' +
+      '<button type="button" class="button danger solid" data-action="league-leave-confirm">' + leaveLabel + '</button></div>'
+    : '<div class="danger-row"><button type="button" class="button ghost danger" data-action="league-leave">' + leaveLabel + '</button></div>'
+  return '<div class="picker-backdrop"><form class="picker" data-form="league" role="dialog" aria-modal="true" aria-label="' + t.leagueSettings + '">' +
+    '<div class="picker-head">' + t.leagueSettings +
+    '<button type="button" class="icon-button" data-action="overlay-close" aria-label="' + t.close + '">' + icon('close', 15) + '</button></div>' +
+    rename + '<div class="muted small">' + t.leagueMembers(count(league.members)) + ' · ' + t.leagueInvite + ' <span class="num">' + shownCode(league) + '</span></div>' +
+    '<div class="muted small">' + t.leagueVisibility + '</div>' +
+    '<div class="picker-divider"></div>' + leave + '</form></div>'
 }
 
 // ---- Settings ----
@@ -533,7 +553,6 @@ function profileCard(overview) {
     '<input type="file" accept="image/png,image/jpeg,image/webp" data-change="avatar-file" hidden></label>' +
     '<div><div class="login">' + esc(account.login) + '</div>' +
     '<div class="muted small">' + (overview.uploadedAt ? t.lastUpload(ago(overview.uploadedAt)) : t.notUploaded) + '</div></div></div>' +
-    (account.viaHerdr ? '<div class="muted small">' + t.viaHerdr + '</div>' : '') +
     '<form class="login-form' + (account.loginSource === 'generated' ? ' needed' : '') + '" data-form="login">' +
     '<label class="title" for="login-input">' + t.loginTitle + '</label>' +
     '<div class="line"><input id="login-input" class="input" name="login" value="' + esc(draft) + '" maxlength="39" autocomplete="off" spellcheck="false" data-input="login">' +
@@ -807,18 +826,23 @@ async function loadLeagueBoard() {
 
 function openLeagueDialog(mode) {
   state.leagueDialog = mode
+  state.leagueDraft = mode === 'settings' ? currentLeague().name : ''
   state.leagueError = null
+  state.confirmingLeave = false
   render()
   document.getElementById('league-input')?.focus()
 }
 
-/** Makes or joins a league from its window, then shows that league's board. */
+/** Makes, joins or renames a league from its window, then shows that league's board. */
 async function submitLeague(value) {
-  const creating = state.leagueDialog === 'create'
+  const mode = state.leagueDialog
   try {
-    const league = creating
-      ? await orca.plugin.request('league.create', { name: value })
-      : await orca.plugin.request('league.join', { code: value })
+    const requests = {
+      create: () => orca.plugin.request('league.create', { name: value }),
+      join: () => orca.plugin.request('league.join', { code: value }),
+      settings: () => orca.plugin.request('league.rename', { id: currentLeague().id, name: value })
+    }
+    const league = await requests[mode]()
     state.leagueDialog = null
     state.leagueDraft = ''
     state.leagueError = null
@@ -834,6 +858,7 @@ async function submitLeague(value) {
 
 async function leaveLeague() {
   state.confirmingLeave = false
+  state.leagueDialog = null
   try {
     await orca.plugin.request('league.leave', { id: currentLeague().id })
     state.leagues = null
@@ -845,14 +870,18 @@ async function leaveLeague() {
   }
 }
 
-/** Copies the invite link; where the clipboard is not offered, the link field is selected and copied. */
+/** Copies the invite link; where the clipboard is not offered, it is copied from a field made for that. */
 async function copyInvite() {
-  const field = document.getElementById('invite-link')
+  const link = INVITE_ORIGIN + shownCode(currentLeague())
   try {
-    await navigator.clipboard.writeText(field.value)
+    await navigator.clipboard.writeText(link)
   } catch {
+    const field = document.createElement('textarea')
+    field.value = link
+    document.body.append(field)
     field.select()
     document.execCommand('copy')
+    field.remove()
   }
   state.inviteCopied = true
   render()
@@ -965,6 +994,9 @@ document.addEventListener('change', (event) => {
 document.addEventListener('input', (event) => {
   if (event.target.dataset.input === 'league') {
     state.leagueDraft = event.target.value
+    // In a league's settings, Save turns on once the name differs; a redraw here would be needless.
+    const save = event.target.form.querySelector('[data-league-save]')
+    if (save) save.disabled = event.target.value.trim() === currentLeague().name
     return
   }
   if (event.target.dataset.input !== 'login') return

@@ -332,11 +332,10 @@ img.avatar { object-fit: cover; background: var(--track); }
 .avatar-templates { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
 
 /* Leagues */
-.league-pick { display: flex; align-items: center; gap: 6px; }
-.league-pick .select { flex: 1; min-width: 0; }
-.invite { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.invite-code { font: 700 20px/1.2 ui-monospace, Menlo, monospace; letter-spacing: 2px; }
-.invite-link { height: 26px; font-size: 12px; color: var(--muted-fg); }
+.league-head { display: flex; flex-direction: column; gap: 6px; padding: 0 2px; }
+.league-pick { display: flex; align-items: center; gap: 2px; }
+.league-pick .select, .league-pick .input { flex: 1; min-width: 0; margin-right: 4px; }
+.picker-divider { border-top: 1px solid var(--edge); }
 .danger-row { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
 .avatar-templates button {
   padding: 0; aspect-ratio: 1; border: none; border-radius: 50%; overflow: hidden; cursor: pointer; background: var(--track);

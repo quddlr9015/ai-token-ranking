@@ -74,7 +74,7 @@ type ServerEntry = {
   tokens: number; cost_usd: number; commits: number
 }
 type ServerLeague = { id: number; name: string; members: number; invite_code: string; owner: boolean }
-const LEAGUE_REFUSALS = ['no_league', 'league_full', 'too_many_leagues', 'bad_invite_code', 'bad_league_name']
+const LEAGUE_REFUSALS = ['no_league', 'league_full', 'too_many_leagues', 'bad_invite_code', 'bad_league_name', 'not_owner']
 
 const boardEntry = (entry: ServerEntry): BoardEntry => ({
   rank: entry.rank,
@@ -261,8 +261,7 @@ export default function activate(orca: OrcaWorkerApi): void {
       avatarChoice: me.settings.avatar ?? 'github',
       hasCustomAvatar: me.settings.has_custom_avatar ?? false,
       githubAvatarUrl: me.user.github_avatar_url ?? me.user.avatar_url,
-      country: me.user.country ?? null,
-      viaHerdr: (await orca.secrets.get(TOKEN_KEY)) === null
+      country: me.user.country ?? null
     }
     weekRank = me.rank
     weekTokens = me.tokens
@@ -621,17 +620,21 @@ export default function activate(orca: OrcaWorkerApi): void {
   })
 
   orca.panels.handle('league.create', async ({ name }: { name: string }) => {
-    return leagueRequest('/v1/leagues', { name })
+    return leagueRequest('POST', '/v1/leagues', { name })
   })
 
   orca.panels.handle('league.join', async ({ code }: { code: string }) => {
-    return leagueRequest('/v1/leagues/join', { code })
+    return leagueRequest('POST', '/v1/leagues/join', { code })
   })
 
-  /** Makes or joins a league; refusals the panel words itself come back as their code. */
-  async function leagueRequest(path: string, body: { name: string } | { code: string }): Promise<League> {
+  orca.panels.handle('league.rename', async ({ id, name }: { id: number; name: string }) => {
+    return leagueRequest('PATCH', '/v1/leagues/' + id, { name })
+  })
+
+  /** Makes, joins or renames a league; refusals the panel words itself come back as their code. */
+  async function leagueRequest(method: string, path: string, body: { name: string } | { code: string }): Promise<League> {
     try {
-      const reply = await request<{ league: ServerLeague }>('POST', path, { token: await signedIn(), body })
+      const reply = await request<{ league: ServerLeague }>(method, path, { token: await signedIn(), body })
       return leagueOf(reply.league)
     } catch (failure) {
       if (failure instanceof ApiError && LEAGUE_REFUSALS.includes(failure.code)) throw new Error(failure.code)
