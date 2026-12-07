@@ -210,28 +210,11 @@ function tierLabel(tier) {
 
 // ---- Record ----
 
-/** A day is a good one when the rank is in the top half of that day's board. */
+/** A day card is blue when the rank is in the top half of that day's board, red otherwise. */
 const isHigh = (rank, participants) => rank <= Math.ceil(participants / 2)
 /** History and season boards are kept per board: the worldwide one, or a league's. */
 const boardKey = (league) => (league ? 'league:' + league.id : 'all')
 const recordKey = () => boardKey(state.prefs.record === 'league' ? currentLeague() : null)
-const rankingKey = () => boardKey(state.prefs.scope === 'leagues' ? currentLeague() : null)
-
-/** How many of the shown days someone ranked, and on how many of them in the top half. */
-function upperRecord(key, login) {
-  const days = state.history[key]
-  if (!days) return null
-  const me = state.overview.account?.login
-  let high = 0
-  let played = 0
-  for (const board of days) {
-    const entry = board.entries.find((item) => item.login === login) ?? (login === me && board.mine?.rank ? board.mine : null)
-    if (!entry) continue
-    played++
-    if (isHigh(entry.rank, board.participants)) high++
-  }
-  return played > 0 ? { high, days: played } : null
-}
 
 const rankText = (rank) => t.rank(count(rank))
 const monthLong = (day) => new Date(day + 'T00:00:00Z').toLocaleDateString(language, { month: 'long', timeZone: 'UTC' })
@@ -341,11 +324,11 @@ function summaryCard(matches) {
   const head = '<h2>' + t.recentDays(HISTORY_DAYS) + '<small>' + t.daysPlayed(played.length) + '</small></h2>'
   if (played.length === 0) return '<section class="card">' + head + '<div class="empty-text">' + t.noRecord + '</div></section>'
   const ranks = played.map((match) => match.mine.rank)
-  const highs = played.filter((match) => isHigh(match.mine.rank, match.board.participants)).length
   const firsts = ranks.filter((rank) => rank === 1).length
   const average = ranks.reduce((sum, rank) => sum + rank, 0) / ranks.length
-  const rate = highs / played.length
-  const circle = 2 * Math.PI * 31
+  const spent = played.reduce((sum, match) => sum + match.mine.tokens, 0)
+  const cost = matches.reduce((sum, match) => sum + rankSplit(match.usage?.families).reduce((total, part) => total + part.cost, 0), 0)
+  const figure = (label, value) => '<div><small>' + label + '</small><span class="num">' + value + '</span></div>'
   const size = Math.max(...played.map((match) => match.board.participants))
   let histogram = ''
   if (size <= HISTOGRAM_MAX) {
@@ -355,13 +338,10 @@ function summaryCard(matches) {
       '<span title="' + esc(rankText(index + 1) + ' · ' + times) + '"><i class="' + (isHigh(index + 1, size) ? '' : 'low') + '" style="height:' +
       Math.max(4, (times / peak) * 100) + '%"></i><em>' + (index + 1) + '</em></span>').join('') + '</div>'
   }
-  return '<section class="card">' + head + '<div class="summary"><div class="donut"><svg width="74" height="74" viewBox="0 0 74 74" aria-hidden="true">' +
-    '<circle cx="37" cy="37" r="31" fill="none" stroke="var(--loss)" stroke-width="8"/>' +
-    '<circle cx="37" cy="37" r="31" fill="none" stroke="var(--win)" stroke-width="8" stroke-dasharray="' + (circle * rate).toFixed(1) + ' ' + circle.toFixed(1) + '"/></svg>' +
-    '<div><span class="num">' + Math.round(rate * 100) + '%</span><small>' + t.upperHalf + '</small></div></div>' +
-    '<div class="sum-stats"><strong>' + t.averageRank('<span class="num">' + average.toFixed(1) + '</span>') + '</strong>' +
-    '<p><b>' + t.firsts(firsts) + '</b> · ' + t.highs(highs) + '</p><p>' + t.bestRank(Math.min(...ranks)) + '</p></div>' + histogram + '</div>' +
-    '<p class="card-note">' + t.upperRule + '</p></section>'
+  return '<section class="card">' + head + '<div class="sum-figures">' + figure(t.tokens, tokens(spent)) + figure(t.cost, money(cost)) +
+    figure(t.averageRankTitle, average.toFixed(1)) + '</div>' +
+    '<div class="sum-line"><p><b>' + t.firsts(firsts) + '</b> · ' + t.bestRank(Math.min(...ranks)) + '</p>' + histogram + '</div>' +
+    '<p class="card-note">' + t.dayColors + '</p></section>'
 }
 
 /** The three people the user is most evenly matched with, comparing daily tokens on days both ranked. */
@@ -570,26 +550,19 @@ function change(entry) {
   return ''
 }
 
-/** One row of a ranking: place, person with tier and movement, amount, and how often they were in the top half lately. */
-function rankRow(entry, me, key, amount) {
-  const record = upperRecord(key, entry.login)
-  let ratio = '<small>–</small>'
-  if (record) {
-    const low = record.days - record.high
-    ratio = '<span class="split-bar">' + (record.high > 0 ? '<i style="flex-basis:' + (record.high / record.days) * 100 + '%">' + record.high + '</i>' : '') +
-      (low > 0 ? '<b>' + low + '</b>' : '') + '</span><small>' + Math.round((record.high / record.days) * 100) + '%</small>'
-  }
+/** One row of a ranking: place, person with tier and movement, the ranked amount and the estimated cost. */
+function rankRow(entry, me, amount) {
   const movement = 'previousRank' in entry ? change(entry) : ''
   return '<div class="trow' + (entry.login === me ? ' self' : '') + '"><span class="pos num">' + (entry.rank ?? '–') + '</span>' +
     '<span class="who">' + avatar(entry.login, 28, entry.avatarUrl) + '<span class="who-text"><strong>' + esc(entry.login) + loginFlag(entry.country) +
     (entry.login === me ? '<span class="you">' + t.you + '</span>' : '') + '</strong>' +
     '<small>' + tierLabel(tierFor(entry.login)) + movement + '</small></span></span>' +
-    '<span class="val num">' + amount + '</span><span class="ratio">' + ratio + '</span></div>'
+    '<span class="val num">' + amount + '</span><span class="val cost num">' + money(entry.cost) + '</span></div>'
 }
 
-function rankTable(entries, me, key) {
+function rankTable(entries, me) {
   return '<div class="rank-table"><div class="thead"><span>#</span><span>' + t.colPlayer + '</span><span>' + (state.prefs.metric === 'commits' ? t.commits : t.tokens) + '</span>' +
-    '<span>' + t.upperShare(HISTORY_DAYS) + '</span></div>' + entries.map((entry) => rankRow(entry, me, key, amountOf(entry))).join('') + '</div>'
+    '<span>' + t.cost + '</span></div>' + entries.map((entry) => rankRow(entry, me, amountOf(entry))).join('') + '</div>'
 }
 
 
@@ -717,8 +690,8 @@ function boardSection(board, filters, note) {
   if (board) {
     const me = state.overview.account?.login
     if (board.entries.length === 0) boardParts.push('<div class="empty-text">' + t.emptyBoard + '</div>')
-    else if (board.entries.length >= 3) boardParts.push(podium(board.entries, me), rankTable(board.entries, me, rankingKey()))
-    else boardParts.push(rankTable(board.entries, me, rankingKey()))
+    else if (board.entries.length >= 3) boardParts.push(podium(board.entries, me), rankTable(board.entries, me))
+    else boardParts.push(rankTable(board.entries, me))
   }
   return '<section class="board">' + boardParts.join('') + '</section>'
 }
@@ -878,10 +851,11 @@ function publicPreview(overview) {
     rank: mine?.rank ?? null,
     login: account.login,
     avatarUrl: account.avatarUrl,
-    country: account.showFlag && account.shareCountry ? account.country : null
+    country: account.showFlag && account.shareCountry ? account.country : null,
+    cost: mine?.cost ?? overview.month.cost
   }
   return '<section class="preview' + (account.listed ? '' : ' off') + '"><small>' + t.previewTitle + '</small>' +
-    rankRow(entry, account.login, 'all', tokens(mine?.tokens ?? overview.month.tokens)) +
+    rankRow(entry, account.login, tokens(mine?.tokens ?? overview.month.tokens)) +
     (account.listed ? '' : '<p>' + t.previewHidden + '</p>') + '</section>'
 }
 
@@ -1000,9 +974,8 @@ async function fetchAvatars() {
 function loadMissing() {
   if (!state.overview.account) return
   if (state.leagues === null && !loading.has('leagues')) void loadLeagues()
-  const keys = { usage: recordKey(), ranking: state.prefs.scope === 'countries' ? null : rankingKey(), settings: 'all' }
-  const key = keys[state.prefs.tab]
-  // Tiers come from the worldwide board, so it is loaded whatever the tab shows.
+  // The record needs its board's last days; tiers come from the worldwide board, so it is loaded whatever the tab shows.
+  const key = state.prefs.tab === 'usage' ? recordKey() : null
   for (const needed of new Set(['all', key])) {
     if (needed && !(needed in state.history) && !loading.has(needed)) void loadHistory(needed)
   }
