@@ -1,5 +1,6 @@
-/* League of Tokens panel, in the style of a game record site: always dark, blue for days in the top half and
-   red for the rest, violet for the user's own things. The AI family colours (panel/families.js) and tier colours
+/* League of Tokens panel, in the style of a game record site: blue for days in the top half and red for the rest,
+   violet for the user's own things. Dark by default; the light palette below applies when Orca or the system is light
+   (no 'dark' class on the page) or when Settings picks it (data-theme). The AI family colours (panel/families.js) and tier colours
    (TIERS in panel/app.js) are fixed. */
 @font-face { font-family: "Barlow Condensed"; font-weight: 600; font-display: swap; src: url("fonts/barlow-condensed-600.woff2") format("woff2"); }
 @font-face { font-family: "Barlow Condensed"; font-weight: 700; font-display: swap; src: url("fonts/barlow-condensed-700.woff2") format("woff2"); }
@@ -22,11 +23,48 @@
   --win: #5383E8; --win-bg: #1C2539; --win-line: #283A63;
   --loss: #E84F5B; --loss-bg: #2C1D25; --loss-line: #4E2833;
   --gold: #EFB94B;
+  --accent-text: #B9A9FF;
+  --accent-soft: rgb(123 97 255 / 0.12);
+  --tint: rgb(255 255 255 / 0.06);
+  --hero: radial-gradient(120% 100% at 100% 0%, rgb(123 97 255 / 0.30), transparent 62%), linear-gradient(180deg, #1A1B26, var(--page));
+  --shadow: 0 12px 32px rgb(0 0 0 / 0.5);
+  --overlay: rgb(0 0 0 / 0.55);
+  --tier-iron: #8D8880; --tier-bronze: #B97A4C; --tier-silver: #A7B3C3; --tier-gold: #E2B23F; --tier-platinum: #47BFB0;
+  --tier-emerald: #35BC72; --tier-diamond: #679FFF; --tier-master: #B36BF3; --tier-grandmaster: #EE5858; --tier-challenger: #F3CE68;
   --up: var(--win);
   --down: var(--loss);
   --track: #242733;
   --radius: 12px;
   --display: "Barlow Condensed", "Geist", "Pretendard", sans-serif;
+}
+
+/* Light: the same parts on a white page. Tier names get darker shades so they read on white. */
+html:not(.dark):not([data-theme="dark"]), html[data-theme="light"] {
+  color-scheme: light;
+  --page: #EEF0F4;
+  --surface: #FFFFFF;
+  --card: #F3F4F8;
+  --border: #DFE2EA;
+  --edge: #ECEEF3;
+  --fg: #1C1F2A;
+  --fg-2: #4A5061;
+  --muted-fg: #868C9C;
+  --accent: #6C4FF5;
+  --accent-hover: #5B3FE0;
+  --accent-text: #5B3FE0;
+  --accent-soft: rgb(108 79 245 / 0.09);
+  --win: #3F6FD8; --win-bg: #EEF3FF; --win-line: #CFDCF9;
+  --loss: #E0414F; --loss-bg: #FFF1F3; --loss-line: #F7CDD3;
+  --gold: #C8901E;
+  --track: #E6E8EE;
+  --tint: rgb(28 31 42 / 0.06);
+  --hero: radial-gradient(120% 100% at 100% 0%, rgb(108 79 245 / 0.16), transparent 62%), linear-gradient(180deg, #F7F6FF, var(--page));
+  --shadow: 0 12px 32px rgb(28 31 42 / 0.16);
+  --overlay: rgb(20 22 30 / 0.35);
+  --heat: #4C6FFF;
+  --land: #DCE0E8;
+  --tier-iron: #6F6A63; --tier-bronze: #9A5F33; --tier-silver: #6B7A8E; --tier-gold: #B0820E; --tier-platinum: #1E8F81;
+  --tier-emerald: #1C9454; --tier-diamond: #376FDB; --tier-master: #8A43D2; --tier-grandmaster: #D33A3A; --tier-challenger: #BE8B06;
 }
 
 * { box-sizing: border-box; }
@@ -83,7 +121,7 @@ header { padding: 12px 14px 0; position: sticky; top: 0; background: var(--page)
 /* Record: profile */
 main > section.profile {
   position: relative; overflow: hidden; margin: -12px -12px 0; padding: 16px 14px 14px; border: 0; border-bottom: 1px solid var(--border); border-radius: 0;
-  background: radial-gradient(120% 100% at 100% 0%, rgb(123 97 255 / 0.30), transparent 62%), linear-gradient(180deg, #1A1B26, var(--page));
+  background: var(--hero);
 }
 .profile .ghost { position: absolute; inset: -18px -26px auto auto; opacity: 0.13; pointer-events: none; }
 .p-row { position: relative; display: flex; align-items: center; gap: 14px; }
@@ -91,7 +129,7 @@ main > section.profile {
 .p-text { min-width: 0; }
 .p-name { font-size: 20px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.2; overflow-wrap: anywhere; }
 .seasons { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px; }
-.season { display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px 2px 4px; border-radius: 5px; background: rgb(255 255 255 / 0.06); color: var(--fg-2); font-size: 11px; }
+.season { display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px 2px 4px; border-radius: 5px; background: var(--tint); color: var(--fg-2); font-size: 11px; }
 .update-row { position: relative; display: flex; align-items: center; gap: 10px; margin-top: 16px; min-width: 0; }
 .update {
   display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 14px; flex: none;
@@ -203,7 +241,7 @@ main > section.profile {
 .m-detail .who { display: flex; align-items: center; gap: 6px; min-width: 0; max-width: 150px; }
 .m-detail .who span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .m-detail tr.self td { color: var(--fg); font-weight: 750; }
-.m-detail .bar { display: inline-block; vertical-align: middle; width: 44px; height: 4px; border-radius: 2px; background: rgb(255 255 255 / 0.08); margin-right: 6px; overflow: hidden; }
+.m-detail .bar { display: inline-block; vertical-align: middle; width: 44px; height: 4px; border-radius: 2px; background: var(--tint); margin-right: 6px; overflow: hidden; }
 .m-detail .bar i { display: block; height: 100%; background: var(--c); }
 .idle-text { grid-column: 2 / -1; align-self: center; margin: 0; color: var(--muted-fg); font-size: 12px; padding: 10px 8px; }
 
@@ -246,7 +284,7 @@ footer .status { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsi
 .button.ghost { border-color: transparent; background: none; }
 .rank-pill {
   display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px;
-  background: rgb(123 97 255 / 0.16); color: #B9A9FF; font-size: 13px; font-weight: 700;
+  background: var(--accent-soft); color: var(--accent-text); font-size: 13px; font-weight: 700;
 }
 .notice { padding: 14px; }
 .notice .title { font-weight: 700; margin-bottom: 4px; }
@@ -306,7 +344,7 @@ footer .status { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsi
 .thead span:nth-child(4) { text-align: right; }
 .trow { min-height: 50px; }
 .trow + .trow { border-top: 1px solid var(--edge); }
-.trow.self { background: rgb(123 97 255 / 0.12); box-shadow: inset 3px 0 0 var(--accent); }
+.trow.self { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
 .trow .pos { font-size: 16px; font-weight: 800; color: var(--fg-2); text-align: center; }
 .trow .who { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .who-text { min-width: 0; }
@@ -315,7 +353,7 @@ footer .status { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsi
 .trow .val { text-align: right; font-size: 16px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .trow .val.cost { color: var(--fg-2); font-size: 15px; font-weight: 600; }
 .login-flag { margin-left: 5px; font-size: 13px; }
-.you { font-size: 11px; font-weight: 700; color: #B9A9FF; margin-left: 5px; }
+.you { font-size: 11px; font-weight: 700; color: var(--accent-text); margin-left: 5px; }
 .change { font: 700 11px/1 var(--display); }
 .change.up { color: var(--up); }
 .change.down { color: var(--down); }
@@ -328,7 +366,7 @@ footer .status { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsi
 .rows { display: flex; flex-direction: column; }
 .row { display: flex; align-items: center; gap: 9px; padding: 7px 4px; border-radius: 8px; }
 .row + .row { border-top: 1px solid var(--edge); }
-.row.mine { background: rgb(123 97 255 / 0.12); border-top-color: transparent; }
+.row.mine { background: var(--accent-soft); border-top-color: transparent; }
 .row .place { width: 22px; text-align: right; color: var(--fg-2); font: 800 15px/1.2 var(--display); }
 .row .login { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row .amount { width: 56px; text-align: right; font-weight: 750; }
@@ -388,7 +426,7 @@ footer .status { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsi
 .map-tip {
   position: absolute; top: 0; left: 0; z-index: 2; pointer-events: none; max-width: 220px;
   background: var(--card); color: var(--fg);
-  border: 1px solid var(--border); border-radius: 8px; padding: 6px 8px; font-size: 12px; box-shadow: 0 4px 12px rgb(0 0 0 / 0.4);
+  border: 1px solid var(--border); border-radius: 8px; padding: 6px 8px; font-size: 12px; box-shadow: var(--shadow);
 }
 .map-tip .title { font-weight: 700; }
 
@@ -407,7 +445,7 @@ footer .status { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsi
 .row.country { cursor: pointer; align-items: flex-start; padding: 9px 4px; }
 .row.country .place { padding-top: 2px; }
 .row.country:hover { background: var(--card); }
-.row.country.selected { background: rgb(255 255 255 / 0.06); }
+.row.country.selected { background: var(--tint); }
 .row.country .meter { margin-top: 0; }
 
 /* Settings */
@@ -421,7 +459,7 @@ footer .status { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsi
 .account .login { font-weight: 700; font-size: 14px; }
 img.avatar { object-fit: cover; background: var(--card); }
 .avatar-drop { position: relative; border-radius: 50%; cursor: pointer; display: inline-flex; }
-.avatar-drop::after { content: ""; position: absolute; inset: 0; border-radius: 50%; box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08); }
+.avatar-drop::after { content: ""; position: absolute; inset: 0; border-radius: 50%; box-shadow: inset 0 0 0 1px var(--tint); }
 .avatar-drop:hover { filter: brightness(1.1); }
 .avatar-controls { display: flex; flex-direction: column; gap: 8px; padding-top: 12px; border-top: 1px solid var(--edge); }
 .avatar-controls .title { font-weight: 600; }
@@ -429,11 +467,11 @@ img.avatar { object-fit: cover; background: var(--card); }
 .avatar-buttons { display: flex; gap: 6px; }
 .picker-backdrop {
   position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; padding: 16px;
-  background: rgb(0 0 0 / 0.55);
+  background: var(--overlay);
 }
 .picker {
   width: 100%; max-width: 340px; max-height: 100%; overflow: auto; display: flex; flex-direction: column; gap: 12px; padding: 14px;
-  background: var(--surface); border: 1px solid var(--border); border-radius: 14px; box-shadow: 0 12px 32px rgb(0 0 0 / 0.5);
+  background: var(--surface); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow);
 }
 .picker-head { display: flex; align-items: center; justify-content: space-between; font-weight: 700; }
 .avatar-templates { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
