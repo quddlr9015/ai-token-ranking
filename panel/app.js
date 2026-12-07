@@ -996,12 +996,16 @@ async function loadLeagues() {
 /** The last HISTORY_DAYS day boards and this month's board of the worldwide board or a league. */
 async function loadHistory(key) {
   loading.add(key)
-  const league = key === 'all' ? undefined : Number(key.slice('league:'.length))
   const season = { period: 'month', family: 'all', metric: 'tokens' }
-  if (league !== undefined) season.league = league
+  const history = { days: HISTORY_DAYS }
+  // Orca refuses a request with an undefined field, so a league is only named when there is one.
+  if (key !== 'all') {
+    season.league = Number(key.slice('league:'.length))
+    history.league = season.league
+  }
   try {
     const [days, board] = await Promise.all([
-      orca.plugin.request('history.get', { days: HISTORY_DAYS, league }),
+      orca.plugin.request('history.get', history),
       orca.plugin.request('board.get', season)
     ])
     state.history[key] = days

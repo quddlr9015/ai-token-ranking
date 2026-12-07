@@ -2,7 +2,7 @@
 
 Formerly AI Token Ranking. The plugin id stays `quddlr9015.ai-token-ranking`, so existing installs keep updating. The same account and leaderboard are in [League of Tokens for macOS and Windows](https://github.com/quddlr9015/league-of-tokens) and the Herdr mod.
 
-![League of Tokens](assets/cover.png)
+![League of Tokens](assets/cover.jpg)
 
 ## Install
 

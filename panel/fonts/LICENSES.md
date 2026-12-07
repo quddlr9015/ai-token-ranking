@@ -199,7 +199,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.```
 
 ## Pretendard (SIL OFL 1.1)
 
-Pretendard Variable 1.3.9, from the pretendard npm package; it draws Korean.
+Pretendard Variable 1.3.9, from the pretendard npm package, cut down to Latin and the 2,350 common Korean syllables (KS X 1001); it draws Korean.
 
 ```
 Copyright (c) 2021, Kil Hyung-jin (https://github.com/orioncactus/pretendard),

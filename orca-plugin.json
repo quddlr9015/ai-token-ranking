@@ -2,33 +2,33 @@
   "manifestVersion": 2,
   "id": "ai-token-ranking",
   "name": "League of Tokens",
-  "version": "1.9.0",
+  "version": "1.9.1",
   "description": "Token usage, cost and leaderboards for every AI you code with (Claude, GPT, Gemini, Grok, DeepSeek, Qwen and more), by person and by country on a world map. Reads Claude Code, Codex, OpenCode, Gemini CLI and Qwen Code logs.",
   "license": "MIT",
   "repository": "https://github.com/quddlr9015/ai-token-ranking",
   "icon": "assets/icon.png",
   "cover": {
-    "path": "assets/cover.png",
+    "path": "assets/cover.jpg",
     "alt": "League of Tokens: usage by AI and a world map of usage by country"
   },
   "screenshots": [
     {
-      "path": "assets/screenshot-usage.png",
+      "path": "assets/screenshot-usage.jpg",
       "alt": "Usage tab with cost, a 30-day chart by AI, the AI mix and top models",
       "caption": "Where your tokens go"
     },
     {
-      "path": "assets/screenshot-ranking.png",
+      "path": "assets/screenshot-ranking.jpg",
       "alt": "South Korea's leaderboard with AI and country menus, a podium, rank changes and the gap to the person above",
       "caption": "Climb the league"
     },
     {
-      "path": "assets/screenshot-countries.png",
+      "path": "assets/screenshot-countries.jpg",
       "alt": "World map coloured by each country's top AI, with the country ranking",
       "caption": "Every country, every AI"
     },
     {
-      "path": "assets/screenshot-settings.png",
+      "path": "assets/screenshot-settings.jpg",
       "alt": "Settings in Korean with the username, profile picture, GitHub and Google sign-ins and the language menu",
       "caption": "Your name, your picture"
     }
