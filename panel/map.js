@@ -258,7 +258,7 @@ export function createMap(options) {
     if (entry) {
       const split = rankSplit(entry.families).slice(0, 3)
         .map((part) => format.familyLabel(part.family) + ' ' + Math.round(part.share * 100) + '%').join(' · ')
-      detail = '<div class="num">' + format.tokens(entry.tokens) + ' · ' + format.money(entry.cost) + '</div>' +
+      detail = '<div class="num">' + format.tokens(entry.tokens) + entry.unit + ' · ' + format.money(entry.cost) + entry.unit + '</div>' +
         (split ? '<div class="muted num">' + split + '</div>' : '')
     }
     tip.innerHTML = '<div class="title">' + (entry ? '#' + entry.rank + ' ' : '') + format.flag(code) + ' ' + format.name(code) + '</div>' + detail

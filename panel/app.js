@@ -48,7 +48,10 @@ const state = {
   inviteCopied: false,
   /** A day inside the shown period; null shows the current one. */
   boardDate: null,
-  prefs: { tab: 'usage', scope: 'people', period: 'week', family: 'all', country: 'all', league: null, metric: 'tokens', mapLayer: 'usage', language: 'system' },
+  prefs: {
+    tab: 'usage', scope: 'people', period: 'week', family: 'all', country: 'all', league: null, metric: 'tokens', mapLayer: 'usage',
+    countryMeasure: 'total', language: 'system'
+  },
   /** Pictures as data URLs by their address; the panel cannot load remote images, so the worker fetches them. */
   avatars: {},
   confirmingDelete: false,
@@ -335,8 +338,9 @@ function leaderOf(entry) {
 /** The card under the map for the selected country, or for one the board does not list. */
 function countryDetail(countryBoard, code) {
   const entry = countryBoard?.countries.find((item) => item.country === code)
+  const place = countryBoard && rankedCountries(countryBoard).find((item) => item.country === code)?.rank
   const head = '<div class="detail-head"><span class="flag big" aria-hidden="true">' + flag(code) + '</span><div class="who"><div class="name">' + esc(countryName(code)) + '</div>' +
-    (entry ? '<div class="muted small num">#' + entry.rank + ' · ' + t.members(count(entry.members)) + '</div>' : '') + '</div>' +
+    (entry ? '<div class="muted small num">#' + place + ' · ' + t.members(count(entry.members)) + '</div>' : '') + '</div>' +
     '<button class="icon-button" data-action="country" data-value="' + code + '" aria-label="' + t.close + '">' + icon('close', 15) + '</button></div>'
   if (!entry) return '<div class="detail-card">' + head + '<div class="muted small">' + t.countryNoData(countryBoard?.minMembers ?? 3) + '</div></div>'
   const listedTotal = Math.max(1, countryBoard.countries.reduce((sum, item) => sum + item.tokens, 0))
@@ -356,19 +360,32 @@ function countryDetail(countryBoard, code) {
 
 function countryRows(countryBoard, mine) {
   if (countryBoard.countries.length === 0) return '<div class="empty-text">' + t.countriesEmpty(countryBoard.minMembers) + '</div>'
-  const peak = countryBoard.countries[0].tokens
-  return '<div class="rows">' + countryBoard.countries.map((entry) => {
+  const ranked = rankedCountries(countryBoard)
+  const peak = ranked[0].tokens
+  return '<div class="rows">' + ranked.map((entry) => {
     const leader = leaderOf(entry)
     const classes = 'row country' + (entry.country === mine ? ' mine' : '') + (entry.country === state.selectedCountry ? ' selected' : '')
     return '<div class="' + classes + '" data-action="country" data-value="' + entry.country + '"><span class="place num">' + entry.rank + '</span>' +
       '<span class="flag" aria-hidden="true">' + flag(entry.country) + '</span>' +
       '<div class="who"><div class="line"><span class="login">' + esc(countryName(entry.country)) +
       (entry.country === mine ? '<span class="you">' + t.yourCountry + '</span>' : '') + '</span>' +
-      '<span class="amount num">' + tokens(entry.tokens) + '</span></div>' +
+      '<span class="amount num">' + tokens(entry.tokens) + entry.unit + '</span></div>' +
       '<div class="meter"><span style="width:' + (entry.tokens / peak) * 100 + '%;background:' + usageColor(usageStep(entry.tokens, peak)) + '"></span></div>' +
       '<div class="line muted small"><span>' + t.members(count(entry.members)) + (leader ? ' · ' + familyDot(leader.family) + t.mostUsed(leader.label, leader.share) : '') + '</span>' +
-      '<span class="num">' + money(entry.cost) + '</span></div></div></div>'
+      '<span class="num">' + money(entry.cost) + entry.unit + '</span></div></div></div>'
   }).join('') + '</div>'
+}
+
+/**
+ * The countries as ranked now: by their total, or by the average of their members, ranked again.
+ * Per member, `tokens` and `cost` are each member's share and `unit` names that; the AI split stays as shares of the total.
+ */
+function rankedCountries(countryBoard) {
+  if (state.prefs.countryMeasure !== 'perMember') return countryBoard.countries.map((entry) => ({ ...entry, unit: '' }))
+  return countryBoard.countries
+    .map((entry) => ({ ...entry, tokens: entry.tokens / entry.members, cost: entry.cost / entry.members, unit: t.perMemberUnit }))
+    .sort((a, b) => b.tokens - a.tokens || a.country.localeCompare(b.country))
+    .map((entry, index) => ({ ...entry, rank: index + 1 }))
 }
 
 function countriesView(overview) {
@@ -378,7 +395,8 @@ function countriesView(overview) {
     '<div class="period"><button class="icon-button" data-action="prev" aria-label="' + t.previous + '"' + (countryBoard ? '' : ' disabled') + '>' + icon('left', 15) + '</button>' +
     '<span class="label">' + (countryBoard ? periodLabel(countryBoard) : '…') + '</span>' +
     '<button class="icon-button" data-action="next" aria-label="' + t.next + '"' + (atCurrent ? ' disabled' : '') + '>' + icon('right', 15) + '</button></div>' +
-    segmented('period', [['day', t.day], ['week', t.week], ['month', t.month]], prefs.period) + '</div></div>']
+    segmented('period', [['day', t.day], ['week', t.week], ['month', t.month]], prefs.period) + '</div>' +
+    '<div class="line">' + segmented('country-measure', [['total', t.countryTotal], ['perMember', t.perMember]], prefs.countryMeasure) + '</div></div>']
   // The map shows even before totals arrive, in plain grey.
   parts.push('<div id="map-slot"></div>')
   if (state.selectedCountry) parts.push(countryDetail(countryBoard, state.selectedCountry))
@@ -607,7 +625,8 @@ function placeMap() {
     onLayerChange: (layer) => choose({ mapLayer: layer })
   })
   slot.replaceWith(worldMap.element)
-  worldMap.update(state.countryBoard?.countries ?? [], state.overview.account?.country ?? null, state.selectedCountry)
+  const shown = state.countryBoard ? rankedCountries(state.countryBoard) : []
+  worldMap.update(shown, state.overview.account?.country ?? null, state.selectedCountry)
 }
 
 /** Selecting the selected country again closes its card. From the map, the card is in view already;
@@ -872,6 +891,7 @@ const ACTIONS = {
   period: (value) => chooseBoard({ period: value }),
   metric: (value) => chooseBoard({ metric: value }),
   scope: (value) => chooseBoard({ scope: value }),
+  'country-measure': (value) => choose({ countryMeasure: value }),
   country: (value) => selectCountry(value, true),
   'country-ranking': (value) => chooseBoard({ scope: 'people', country: value }),
   prev: () => chooseBoard({}, shiftDay(shownBoard().periodFrom, -1)),
