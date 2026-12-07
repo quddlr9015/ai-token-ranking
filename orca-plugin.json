@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "ai-token-ranking",
   "name": "League of Tokens",
-  "version": "1.8.1",
+  "version": "1.9.0",
   "description": "Token usage, cost and leaderboards for every AI you code with (Claude, GPT, Gemini, Grok, DeepSeek, Qwen and more), by person and by country on a world map. Reads Claude Code, Codex, OpenCode, Gemini CLI and Qwen Code logs.",
   "license": "MIT",
   "repository": "https://github.com/quddlr9015/ai-token-ranking",
