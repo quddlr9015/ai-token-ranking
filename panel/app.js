@@ -57,7 +57,9 @@ const state = {
     tab: 'usage', scope: 'people', period: 'month', family: 'all', country: 'all', league: null, metric: 'tokens', mapLayer: 'usage',
     /** The record shows the worldwide board ('all') or the chosen league ('league'). */
     record: 'all',
-    countryMeasure: 'total', language: 'system'
+    countryMeasure: 'total', language: 'system',
+    /** 'system' follows Orca's or the system's appearance; 'light' and 'dark' keep that one. */
+    theme: 'system'
   },
   /** Pictures as data URLs by their address; the panel cannot load remote images, so the worker fetches them. */
   avatars: {},
@@ -175,13 +177,13 @@ function notice(title, body, tone = '') {
 /**
  * Tiers from lowest to highest, as in ranked games: a tier covers the top 'top' share of this month's worldwide board
  * (Gold is the top half, Challenger the top 1%). Names are t.tierNames in this order; the emblems are panel/tiers/<id>.png.
+ * Each tier's colour is the CSS variable --tier-<id>, a darker shade in the light theme so its name stays readable.
  */
 const TIERS = [
-  { id: 'iron', top: 1, color: '#8D8880' }, { id: 'bronze', top: 0.88, color: '#B97A4C' }, { id: 'silver', top: 0.7, color: '#A7B3C3' },
-  { id: 'gold', top: 0.5, color: '#E2B23F' }, { id: 'platinum', top: 0.35, color: '#47BFB0' }, { id: 'emerald', top: 0.22, color: '#35BC72' },
-  { id: 'diamond', top: 0.12, color: '#679FFF' }, { id: 'master', top: 0.06, color: '#B36BF3' }, { id: 'grandmaster', top: 0.03, color: '#EE5858' },
-  { id: 'challenger', top: 0.01, color: '#F3CE68' }
+  { id: 'iron', top: 1 }, { id: 'bronze', top: 0.88 }, { id: 'silver', top: 0.7 }, { id: 'gold', top: 0.5 }, { id: 'platinum', top: 0.35 },
+  { id: 'emerald', top: 0.22 }, { id: 'diamond', top: 0.12 }, { id: 'master', top: 0.06 }, { id: 'grandmaster', top: 0.03 }, { id: 'challenger', top: 0.01 }
 ]
+const tierColor = (tier) => 'var(--tier-' + TIERS[tier].id + ')'
 /** The lowest place a tier reaches on a board of 'participants'; first place always reaches every tier. */
 const tierCutoff = (tier, participants) => Math.max(1, Math.floor(TIERS[tier].top * participants))
 const tierOf = (rank, participants) => TIERS.findLastIndex((_, tier) => rank <= tierCutoff(tier, participants))
@@ -283,11 +285,11 @@ function tierCard(overview) {
     const filled = here === target ? 1 : (here - mine.rank + 1) / (here - target + 1)
     const holder = season.entries.find((entry) => entry.rank === target)
     const goal = holder ? t.toNextTier('<b>' + tierName(tier + 1) + '</b>', tokens(Math.max(0, holder.tokens - mine.tokens))) : t.toNextTierRank('<b>' + tierName(tier + 1) + '</b>', count(target))
-    progress = '<div class="progress" style="--tier:' + TIERS[tier + 1].color + ';--tier-dim:' + TIERS[tier].color + '"><div class="progress-track"><i style="width:' + filled * 100 + '%"></i></div>' +
+    progress = '<div class="progress" style="--tier:' + tierColor(tier + 1) + ';--tier-dim:' + tierColor(tier) + '"><div class="progress-track"><i style="width:' + filled * 100 + '%"></i></div>' +
       '<div class="progress-text"><span>' + goal + '</span><span class="num">' + rankText(target) + '</span></div></div>'
   }
   return '<section class="card">' + head + '<div class="tier">' + emblem(tier, 60) +
-    '<div><div class="tier-name" style="color:' + TIERS[tier].color + '">' + tierName(tier) + '</div>' + sub + '</div>' +
+    '<div><div class="tier-name" style="color:' + tierColor(tier) + '">' + tierName(tier) + '</div>' + sub + '</div>' +
     '<div class="tier-place"><span class="num">' + rankText(mine.rank) + '</span><small>' + t.of(count(season.participants)) + ' · ' + t.topShare(share) + '</small></div></div>' +
     progress + '<p class="card-note">' + t.tierRule + '</p></section>'
 }
@@ -538,7 +540,7 @@ function podium(entries, me) {
     return '<div class="pod' + (index === 0 ? ' first' : '') + (entry.login === me ? ' self' : '') + '"><span class="pos num">' + entry.rank + '</span>' +
       (tier === null ? '<span class="emblem-space"></span>' : emblem(tier, 46)) + '<div class="face">' + avatar(entry.login, 30, entry.avatarUrl) + '</div>' +
       '<strong>' + esc(entry.login) + loginFlag(entry.country) + '</strong><span class="amount num">' + amountOf(entry) + '</span>' +
-      (tier === null ? '' : '<small style="color:' + TIERS[tier].color + '">' + tierName(tier) + '</small>') + '</div>'
+      (tier === null ? '' : '<small style="color:' + tierColor(tier) + '">' + tierName(tier) + '</small>') + '</div>'
   }).join('') + '</div>'
 }
 
@@ -776,6 +778,17 @@ function languageSetting() {
     dropdown('language', t.language, options, state.prefs.language) + '</div>'
 }
 
+function themeSetting() {
+  return '<div class="setting"><div class="text"><div class="title">' + t.theme + '</div></div>' +
+    segmented('theme', [['system', t.themeSystem], ['light', t.themeLight], ['dark', t.themeDark]], state.prefs.theme) + '</div>'
+}
+
+/** A chosen theme is set on the page; without one, the stylesheet follows the 'dark' class Orca or the app sets. */
+function applyTheme() {
+  if (state.prefs.theme === 'system') delete document.documentElement.dataset.theme
+  else document.documentElement.dataset.theme = state.prefs.theme
+}
+
 /** The account with the picture others see, which can be swapped for the GitHub one, an upload, or the initial. */
 function profileCard(overview) {
   const account = overview.account
@@ -863,7 +876,7 @@ const groupTitle = (title) => '<h2 class="group-title">' + title + '</h2>'
 
 function settingsTab(overview) {
   const account = overview.account
-  const appGroup = groupTitle(t.groupApp) + '<section class="stack">' + setting('toggle-alerts', t.alerts, t.alertsDetail, overview.alerts) + languageSetting() + '</section>'
+  const appGroup = groupTitle(t.groupApp) + '<section class="stack">' + setting('toggle-alerts', t.alerts, t.alertsDetail, overview.alerts) + themeSetting() + languageSetting() + '</section>'
   if (!account) return signInCard(overview) + appGroup + notice(t.privacyTitle, t.privacy)
   const deleteButtons = state.confirmingDelete
     ? '<button class="button danger solid" data-action="delete-confirm">' + t.confirmDelete + '</button><button class="button ghost" data-action="delete-cancel">' + t.cancel + '</button>'
@@ -1240,6 +1253,11 @@ const shownBoard = () => ({ countries: state.countryBoard, leagues: state.league
 
 const ACTIONS = {
   tab: (value) => choose({ tab: value }),
+  theme: (value) => {
+    state.prefs.theme = value
+    applyTheme()
+    choose({})
+  },
   'record-scope': (value) => choose({ record: value }),
   expand: (day) => {
     if (state.expanded.has(day)) state.expanded.delete(day)
@@ -1385,6 +1403,7 @@ orca.plugin.on('overview.changed', (overview) => {
 
 const saved = await orca.storage.get(PREFS_KEY).catch(() => null)
 if (saved && typeof saved === 'object') Object.assign(state.prefs, saved)
+applyTheme()
 applyLanguage()
 render()
 state.overview = await orca.plugin.request('overview.get')
