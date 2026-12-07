@@ -17,7 +17,10 @@ const AVATAR_SIZE = 128
 const AVATAR_MAX_BYTES = 64 * 1024
 const AVATAR_COLORS = ['#1e8e5a', '#c15f3c', '#a43f86', '#3e4fa8', '#9a4a21', '#5b6676']
 /** Ready-made pictures in panel/avatars/; picking one uploads it like a photo of your own. */
-const AVATAR_TEMPLATES = ['knight', 'wizard', 'ninja', 'viking', 'archer', 'robot', 'pirate', 'king']
+const AVATAR_TEMPLATES = [
+  'knight', 'wizard', 'ninja', 'viking', 'archer', 'robot', 'pirate', 'king',
+  'fox', 'cat', 'shiba', 'panda', 'rabbit', 'penguin', 'raccoon', 'tiger'
+]
 const MEDALS = [
   { color: 'var(--gold)', ink: '#1b1b1e' },
   { color: 'var(--silver)', ink: '#1b1b1e' },
