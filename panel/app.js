@@ -39,6 +39,8 @@ const state = {
   /** Pictures as data URLs by their address; the panel cannot load remote images, so the worker fetches them. */
   avatars: {},
   confirmingDelete: false,
+  /** Whether the character picker is open over the Settings tab. */
+  avatarPicker: false,
   /** The username being typed in Settings, kept across redraws; null shows the account's. */
   loginDraft: null,
   loginError: null,
@@ -450,12 +452,19 @@ function profileCard(overview) {
     '<div class="small ' + (state.loginError ? 'error-text' : 'muted') + '" data-login-hint>' + esc(state.loginError ?? t.loginHint) + '</div></form>' +
     '<div class="avatar-controls"><div class="title">' + t.avatarTitle + '</div>' +
     '<div class="line">' + segmented('avatar-choice', choices, account.avatarChoice) +
-    '<label class="button">' + t.avatarChoose + '<input type="file" accept="image/png,image/jpeg,image/webp" data-change="avatar-file" hidden></label></div>' +
-    '<div class="muted small">' + t.avatarHint + '</div>' +
-    '<div class="muted small">' + t.avatarTemplates + '</div>' +
+    '<div class="avatar-buttons"><button class="button" data-action="avatar-picker">' + t.avatarPick + '</button>' +
+    '<label class="button">' + t.avatarChoose + '<input type="file" accept="image/png,image/jpeg,image/webp" data-change="avatar-file" hidden></label></div></div>' +
+    '<div class="muted small">' + t.avatarHint + '</div></div></section>'
+}
+
+/** The ready-made pictures in a window over the panel; picking one or clicking outside closes it. */
+function avatarPicker() {
+  return '<div class="picker-backdrop"><div class="picker" role="dialog" aria-modal="true" aria-label="' + esc(t.avatarTemplates) + '">' +
+    '<div class="picker-head">' + t.avatarTemplates +
+    '<button class="icon-button" data-action="avatar-picker-close" aria-label="' + t.close + '">' + icon('close', 15) + '</button></div>' +
     '<div class="avatar-templates">' + AVATAR_TEMPLATES.map((name) =>
       '<button data-action="avatar-template" data-value="' + name + '"><img src="avatars/' + name + '.jpg" alt=""></button>'
-    ).join('') + '</div></div></section>'
+    ).join('') + '</div></div></div>'
 }
 
 /** The sign-ins that open this account, with buttons to add the missing ones and remove extra ones. */
@@ -563,7 +572,8 @@ function render() {
     '<nav class="tabs" role="tablist">' + tabs.map(([id, label]) =>
       '<button class="tab" role="tab" data-action="tab" data-value="' + id + '" aria-selected="' + (state.prefs.tab === id) + '">' + icon(id, 15) + label + '</button>'
     ).join('') + '</nav></header>' +
-    '<main>' + errors + loginPrompt(overview) + body + '</main>' + footer(overview)
+    '<main>' + errors + loginPrompt(overview) + body + '</main>' + footer(overview) +
+    (state.avatarPicker && state.prefs.tab === 'settings' ? avatarPicker() : '')
   const refocus = focused && document.getElementById(focused.id)
   if (refocus) {
     refocus.focus()
@@ -733,7 +743,13 @@ const ACTIONS = {
   'toggle-alerts': () => run('alerts.set', { on: !state.overview.alerts }),
   'toggle-flag': () => run('account.set', { showFlag: !state.overview.account.showFlag }),
   'avatar-choice': (value) => run('avatar.set', { choice: value }),
-  'avatar-template': (name) => uploadTemplate(name),
+  'avatar-picker': () => { state.avatarPicker = true; render() },
+  'avatar-picker-close': () => { state.avatarPicker = false; render() },
+  'avatar-template': (name) => {
+    state.avatarPicker = false
+    render()
+    return uploadTemplate(name)
+  },
   signout: () => run('auth.signOut'),
   delete: () => { state.confirmingDelete = true; render() },
   'delete-cancel': () => { state.confirmingDelete = false; render() },
@@ -741,6 +757,8 @@ const ACTIONS = {
 }
 
 document.addEventListener('click', (event) => {
+  // A click on the dimmed area around the character picker closes it.
+  if (event.target.classList.contains('picker-backdrop')) return ACTIONS['avatar-picker-close']()
   const target = event.target.closest('[data-action]')
   if (!target || target.disabled) return
   void ACTIONS[target.dataset.action]?.(target.dataset.value)
@@ -773,6 +791,10 @@ document.addEventListener('submit', (event) => {
   if (event.target.dataset.form !== 'login') return
   event.preventDefault()
   void saveLogin(new FormData(event.target).get('login').trim())
+})
+
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && state.avatarPicker) ACTIONS['avatar-picker-close']()
 })
 
 // A picture dropped on your own picture in Settings becomes the uploaded one.
