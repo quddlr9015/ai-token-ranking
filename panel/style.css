@@ -151,7 +151,8 @@ main > section.profile {
 .rate.good { color: var(--win); }
 .rate.bad { color: var(--loss); }
 .tier-label { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; }
-.tier-label svg { flex: none; }
+.emblem { flex: none; object-fit: contain; }
+.emblem.unranked { filter: grayscale(1) brightness(0.75); opacity: 0.55; }
 
 /* Record: one card per day */
 .week { display: flex; flex-direction: column; gap: 6px; }

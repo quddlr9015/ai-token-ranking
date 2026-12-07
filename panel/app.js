@@ -49,7 +49,7 @@ const state = {
   history: {},
   seasons: {},
   historyError: null,
-  /** The user's worldwide tokens in each of the last three months, null until asked for. */
+  /** The user's worldwide place in each of the last three months, null until asked for. */
   pastMonths: null,
   /** Days of the record opened to their full board. */
   expanded: new Set(),
@@ -172,36 +172,41 @@ function notice(title, body, tone = '') {
 
 // ---- Tiers ----
 
-/** Where each tier starts, in tokens used in a UTC calendar month. Names are t.tierNames, in this order. */
+/**
+ * Tiers from lowest to highest, as in ranked games: a tier covers the top 'top' share of this month's worldwide board
+ * (Gold is the top half, Challenger the top 1%). Names are t.tierNames in this order; the emblems are panel/tiers/<id>.png.
+ */
 const TIERS = [
-  { from: 0, color: '#8D8880' }, { from: 0.5e9, color: '#B97A4C' }, { from: 2e9, color: '#A7B3C3' },
-  { from: 5e9, color: '#E2B23F' }, { from: 8e9, color: '#47BFB0' }, { from: 11e9, color: '#35BC72' },
-  { from: 15e9, color: '#679FFF' }, { from: 20e9, color: '#B36BF3' }, { from: 30e9, color: '#EE5858' },
-  { from: 50e9, color: '#F3CE68' }
+  { id: 'iron', top: 1, color: '#8D8880' }, { id: 'bronze', top: 0.88, color: '#B97A4C' }, { id: 'silver', top: 0.7, color: '#A7B3C3' },
+  { id: 'gold', top: 0.5, color: '#E2B23F' }, { id: 'platinum', top: 0.35, color: '#47BFB0' }, { id: 'emerald', top: 0.22, color: '#35BC72' },
+  { id: 'diamond', top: 0.12, color: '#679FFF' }, { id: 'master', top: 0.06, color: '#B36BF3' }, { id: 'grandmaster', top: 0.03, color: '#EE5858' },
+  { id: 'challenger', top: 0.01, color: '#F3CE68' }
 ]
-const tierOf = (monthTokens) => TIERS.findLastIndex((tier) => monthTokens >= tier.from)
+/** The lowest place a tier reaches on a board of 'participants'; first place always reaches every tier. */
+const tierCutoff = (tier, participants) => Math.max(1, Math.floor(TIERS[tier].top * participants))
+const tierOf = (rank, participants) => TIERS.findLastIndex((_, tier) => rank <= tierCutoff(tier, participants))
 const tierName = (tier) => t.tierNames[tier]
-/** Gradient ids must be unique on the page; render() starts them again on each redraw. */
-let emblemCount = 0
 
-/** A tier's hexagon badge in its colour. */
+/** A tier's emblem; null draws the unranked one. */
 function emblem(tier, size, className = '') {
-  const color = TIERS[tier].color
-  const id = 'emblem-' + emblemCount++
-  return '<svg class="emblem ' + className + '" width="' + size + '" height="' + size + '" viewBox="0 0 48 48" aria-hidden="true">' +
-    '<defs><linearGradient id="' + id + '" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' + color + '"/><stop offset="1" stop-color="' + color + '" stop-opacity=".45"/></linearGradient></defs>' +
-    '<path d="M24 3 42 12v18L24 45 6 30V12z" fill="url(#' + id + ')"/>' +
-    '<path d="M24 10.5 35.5 16.5v12L24 37.5 12.5 28.5v-12z" fill="#0E0F15" fill-opacity=".55"/>' +
-    '<path d="M24 17 30 24l-6 7-6-7z" fill="' + color + '"/>' +
-    '<path d="M24 17 30 24h-12z" fill="#fff" fill-opacity=".35"/></svg>'
+  const id = tier === null ? 'iron' : TIERS[tier].id
+  return '<img class="emblem' + (tier === null ? ' unranked' : '') + (className ? ' ' + className : '') + '" src="tiers/' + id + '.png" width="' + size + '" height="' + size + '" alt="">'
 }
 
-/** A small emblem and the tier name for someone's tokens this month, or nothing when the season board does not list them. */
-function tierLabel(monthTokens) {
-  if (monthTokens === null) return ''
-  const tier = tierOf(monthTokens)
-  return '<span class="tier-label">' + emblem(tier, 12) + tierName(tier) + '</span>'
+/** Someone's tier from their place on this month's worldwide board, or null when that board does not list them. */
+function tierFor(login) {
+  const season = state.seasons.all
+  if (!season) return null
+  const rank = login === state.overview.account?.login ? season.mine?.rank : season.entries.find((entry) => entry.login === login)?.rank
+  return rank ? tierOf(rank, season.participants) : null
 }
+
+/** A small emblem and the tier name, or nothing without a tier. */
+function tierLabel(tier) {
+  if (tier === null) return ''
+  return '<span class="tier-label">' + emblem(tier, 14) + tierName(tier) + '</span>'
+}
+
 
 // ---- Record ----
 
@@ -211,14 +216,6 @@ const isHigh = (rank, participants) => rank <= Math.ceil(participants / 2)
 const boardKey = (league) => (league ? 'league:' + league.id : 'all')
 const recordKey = () => boardKey(state.prefs.record === 'league' ? currentLeague() : null)
 const rankingKey = () => boardKey(state.prefs.scope === 'leagues' ? currentLeague() : null)
-
-/** Someone's tokens this month on the season board under 'key', or null when it does not list them. */
-function seasonTokens(key, login) {
-  const season = state.seasons[key]
-  if (!season) return null
-  if (login === state.overview.account?.login && season.mine) return season.mine.tokens
-  return season.entries.find((entry) => entry.login === login)?.tokens ?? null
-}
 
 /** How many of the shown days someone ranked, and on how many of them in the top half. */
 function upperRecord(key, login) {
@@ -254,14 +251,13 @@ const MODEL_LINES = ['opus', 'sonnet', 'haiku', 'codex', 'gpt', 'gemini', 'grok'
 /** The profile: picture, name, tiers of the last three months, and the button that scans and uploads again. */
 function profileHeader(overview) {
   const account = overview.account
-  const tier = tierOf(state.seasons.all?.mine?.tokens ?? overview.month.tokens)
   const ownFlag = account.showFlag && account.shareCountry ? loginFlag(account.country) : ''
-  const seasons = (state.pastMonths ?? []).filter((month) => month.tokens > 0).map((month) => {
-    const past = tierOf(month.tokens)
-    return '<span class="season">' + emblem(past, 14) + esc(monthShort(month.from)) + ' ' + tierName(past) + '</span>'
+  const seasons = (state.pastMonths ?? []).filter((month) => month.rank).map((month) => {
+    const past = tierOf(month.rank, month.participants)
+    return '<span class="season">' + emblem(past, 16) + esc(monthShort(month.from)) + ' ' + tierName(past) + '</span>'
   }).join('')
   const busy = overview.scanning
-  return '<section class="profile">' + emblem(tier, 150, 'ghost') +
+  return '<section class="profile">' + emblem(tierFor(account.login), 150, 'ghost') +
     '<div class="p-row">' + avatar(account.login, 64, account.avatarUrl) +
     '<div class="p-text"><div class="p-name">' + esc(account.login) + ownFlag + '</div>' +
     (seasons ? '<div class="seasons">' + seasons + '</div>' : '') + '</div></div>' +
@@ -281,22 +277,36 @@ function recordModes() {
     '<button data-action="record-scope" data-value="league" aria-pressed="' + onLeague + '">' + esc(league.name) + size(boardKey(league)) + '</button></div>'
 }
 
-/** This month's tier, place and the way to the next tier. Signed out, the tier comes from the local logs. */
-function tierCard(overview, season) {
-  const monthTokens = season?.mine?.tokens ?? overview.month.tokens
-  const tier = tierOf(monthTokens)
-  const next = TIERS[tier + 1]
-  const place = season?.mine?.rank
-    ? '<div class="tier-place"><span class="num">' + rankText(season.mine.rank) + '</span><small>' + t.of(count(season.participants)) + '</small></div>'
-    : ''
-  const progress = next
-    ? '<div class="progress" style="--tier:' + next.color + ';--tier-dim:' + TIERS[tier].color + '"><div class="progress-track"><i style="width:' +
-      ((monthTokens - TIERS[tier].from) / (next.from - TIERS[tier].from)) * 100 + '%"></i></div>' +
-      '<div class="progress-text"><span>' + t.toNextTier('<b>' + tierName(tier + 1) + '</b>', tokens(next.from - monthTokens)) + '</span><span class="num">' + tokens(next.from) + '</span></div></div>'
-    : '<div class="progress-text"><span>' + t.topTier + '</span></div>'
-  return '<section class="card"><h2>' + t.season(monthLong(todayUtc())) + '</h2><div class="tier">' + emblem(tier, 60) +
-    '<div><div class="tier-name" style="color:' + TIERS[tier].color + '">' + tierName(tier) + '</div>' +
-    '<div class="tier-sub">' + t.tokensUnit('<span class="num">' + tokens(monthTokens) + '</span>') + '</div></div>' + place + '</div>' + progress + '</section>'
+/**
+ * This month's tier from the place on the worldwide board, the share of the board at or above it, and the way to
+ * the next tier: the tokens of whoever holds that tier's lowest place when the board lists them, else that place.
+ */
+function tierCard(overview) {
+  const season = state.seasons.all
+  const mine = season?.mine
+  const head = '<h2>' + t.season(monthLong(todayUtc())) + '<small>' + t.globalLeague + '</small></h2>'
+  const monthTokens = mine?.tokens ?? overview.month.tokens
+  const sub = '<div class="tier-sub">' + t.tokensUnit('<span class="num">' + tokens(monthTokens) + '</span>') + '</div>'
+  if (!mine?.rank) {
+    return '<section class="card">' + head + '<div class="tier">' + emblem(null, 60) + '<div><div class="tier-name muted">' + t.unrankedTier + '</div>' + sub + '</div></div>' +
+      '<p class="card-note">' + (overview.account ? t.unrankedNote : t.unrankedSignIn) + '</p></section>'
+  }
+  const tier = tierOf(mine.rank, season.participants)
+  const share = Math.max(0.1, Math.round((mine.rank / season.participants) * 1000) / 10)
+  let progress = '<div class="progress-text"><span>' + t.topTier + '</span></div>'
+  if (tier < TIERS.length - 1) {
+    const here = tierCutoff(tier, season.participants)
+    const target = tierCutoff(tier + 1, season.participants)
+    const filled = here === target ? 1 : (here - mine.rank + 1) / (here - target + 1)
+    const holder = season.entries.find((entry) => entry.rank === target)
+    const goal = holder ? t.toNextTier('<b>' + tierName(tier + 1) + '</b>', tokens(Math.max(0, holder.tokens - mine.tokens))) : t.toNextTierRank('<b>' + tierName(tier + 1) + '</b>', count(target))
+    progress = '<div class="progress" style="--tier:' + TIERS[tier + 1].color + ';--tier-dim:' + TIERS[tier].color + '"><div class="progress-track"><i style="width:' + filled * 100 + '%"></i></div>' +
+      '<div class="progress-text"><span>' + goal + '</span><span class="num">' + rankText(target) + '</span></div></div>'
+  }
+  return '<section class="card">' + head + '<div class="tier">' + emblem(tier, 60) +
+    '<div><div class="tier-name" style="color:' + TIERS[tier].color + '">' + tierName(tier) + '</div>' + sub + '</div>' +
+    '<div class="tier-place"><span class="num">' + rankText(mine.rank) + '</span><small>' + t.of(count(season.participants)) + ' · ' + t.topShare(share) + '</small></div></div>' +
+    progress + '<p class="card-note">' + t.tierRule + '</p></section>'
 }
 
 /** Each shown day, newest first, with the user's standing and the badges it earned. */
@@ -377,7 +387,7 @@ function rivalsCard(days, key) {
   const rows = rivals.map(({ entry, wins, losses }) => {
     const rate = wins / (wins + losses)
     return '<div class="rival">' + avatar(entry.login, 26, entry.avatarUrl) +
-      '<div class="who"><strong>' + esc(entry.login) + loginFlag(entry.country) + '</strong><small>' + tierLabel(seasonTokens(key, entry.login)) + '</small></div>' +
+      '<div class="who"><strong>' + esc(entry.login) + loginFlag(entry.country) + '</strong><small>' + tierLabel(tierFor(entry.login)) + '</small></div>' +
       '<span class="record num">' + t.winLoss(wins, losses) + '</span><span class="rate num ' + (rate >= 0.5 ? 'good' : 'bad') + '">' + Math.round(rate * 100) + '%</span></div>'
   }).join('')
   return '<section class="card"><h2>' + t.rivalsTitle + '<small>' + t.rivalsNote + '</small></h2>' +
@@ -460,10 +470,10 @@ function modelsCard(overview) {
 }
 
 function recordTab(overview) {
-  if (!overview.account) return signInCard(overview) + tierCard(overview, null) + modelsCard(overview)
+  if (!overview.account) return signInCard(overview) + tierCard(overview) + modelsCard(overview)
   const key = recordKey()
   const days = state.history[key]
-  const parts = [profileHeader(overview), recordModes(), tierCard(overview, state.seasons[key])]
+  const parts = [profileHeader(overview), recordModes(), tierCard(overview)]
   if (state.historyError) parts.push(notice(t.boardFailed, state.historyError, 'error'))
   if (days) {
     const matches = matchesOf(days, overview)
@@ -540,12 +550,11 @@ function meCard(overview, board) {
     '<div class="place">' + place + '</div></div>'
 }
 
-/** Second, first and third, each with their tier emblem; the tier is this month's on the season board. */
-function podium(entries, me, key) {
-  return '<div class="podium">' + [1, 0, 2].map((index) => {
+/** First, second and third from the left, each with their tier emblem. */
+function podium(entries, me) {
+  return '<div class="podium">' + [0, 1, 2].map((index) => {
     const entry = entries[index]
-    const monthTokens = seasonTokens(key, entry.login)
-    const tier = monthTokens === null ? null : tierOf(monthTokens)
+    const tier = tierFor(entry.login)
     return '<div class="pod' + (index === 0 ? ' first' : '') + (entry.login === me ? ' self' : '') + '"><span class="pos num">' + entry.rank + '</span>' +
       (tier === null ? '<span class="emblem-space"></span>' : emblem(tier, 46)) + '<div class="face">' + avatar(entry.login, 30, entry.avatarUrl) + '</div>' +
       '<strong>' + esc(entry.login) + loginFlag(entry.country) + '</strong><span class="amount num">' + amountOf(entry) + '</span>' +
@@ -574,7 +583,7 @@ function rankRow(entry, me, key, amount) {
   return '<div class="trow' + (entry.login === me ? ' self' : '') + '"><span class="pos num">' + (entry.rank ?? '–') + '</span>' +
     '<span class="who">' + avatar(entry.login, 28, entry.avatarUrl) + '<span class="who-text"><strong>' + esc(entry.login) + loginFlag(entry.country) +
     (entry.login === me ? '<span class="you">' + t.you + '</span>' : '') + '</strong>' +
-    '<small>' + tierLabel(seasonTokens(key, entry.login)) + movement + '</small></span></span>' +
+    '<small>' + tierLabel(tierFor(entry.login)) + movement + '</small></span></span>' +
     '<span class="val num">' + amount + '</span><span class="ratio">' + ratio + '</span></div>'
 }
 
@@ -708,7 +717,7 @@ function boardSection(board, filters, note) {
   if (board) {
     const me = state.overview.account?.login
     if (board.entries.length === 0) boardParts.push('<div class="empty-text">' + t.emptyBoard + '</div>')
-    else if (board.entries.length >= 3) boardParts.push(podium(board.entries, me, rankingKey()), rankTable(board.entries, me, rankingKey()))
+    else if (board.entries.length >= 3) boardParts.push(podium(board.entries, me), rankTable(board.entries, me, rankingKey()))
     else boardParts.push(rankTable(board.entries, me, rankingKey()))
   }
   return '<section class="board">' + boardParts.join('') + '</section>'
@@ -948,7 +957,6 @@ function render() {
     app.innerHTML = '<main><div class="empty-text">' + t.scanning + '</div></main>'
     return
   }
-  emblemCount = 0
   wantedAvatars.clear()
   const tabs = [['usage', t.tabRecord], ['ranking', t.tabRanking], ['settings', t.tabSettings]]
   const body = { usage: recordTab, ranking: rankingTab, settings: settingsTab }[state.prefs.tab](overview)
@@ -994,7 +1002,10 @@ function loadMissing() {
   if (state.leagues === null && !loading.has('leagues')) void loadLeagues()
   const keys = { usage: recordKey(), ranking: state.prefs.scope === 'countries' ? null : rankingKey(), settings: 'all' }
   const key = keys[state.prefs.tab]
-  if (key && !(key in state.history) && !loading.has(key)) void loadHistory(key)
+  // Tiers come from the worldwide board, so it is loaded whatever the tab shows.
+  for (const needed of new Set(['all', key])) {
+    if (needed && !(needed in state.history) && !loading.has(needed)) void loadHistory(needed)
+  }
   if (state.prefs.tab === 'usage' && state.pastMonths === null && !loading.has('months')) void loadPastMonths()
 }
 
@@ -1032,7 +1043,7 @@ async function loadHistory(key) {
   render()
 }
 
-/** The user's worldwide tokens in each of the three months before this one, for the tiers under the name. */
+/** The user's worldwide place in each of the three months before this one, for the tiers under the name. */
 async function loadPastMonths() {
   loading.add('months')
   const thisMonth = new Date(todayUtc().slice(0, 7) + '-01T00:00:00Z')
@@ -1040,7 +1051,7 @@ async function loadPastMonths() {
     new Date(Date.UTC(thisMonth.getUTCFullYear(), thisMonth.getUTCMonth() - back, 1)).toISOString().slice(0, 10))
   const boards = await Promise.all(firsts.map((date) =>
     orca.plugin.request('board.get', { period: 'month', family: 'all', metric: 'tokens', date }).catch(() => null)))
-  state.pastMonths = firsts.map((from, index) => ({ from, tokens: boards[index]?.mine?.tokens ?? 0 }))
+  state.pastMonths = firsts.map((from, index) => ({ from, rank: boards[index]?.mine?.rank ?? null, participants: boards[index]?.participants ?? 0 }))
   loading.delete('months')
   render()
 }
