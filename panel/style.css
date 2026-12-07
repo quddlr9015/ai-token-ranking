@@ -530,6 +530,16 @@ img.avatar { object-fit: cover; background: var(--card); }
 .stack { display: flex; flex-direction: column; gap: 12px; }
 .buttons { display: flex; gap: 8px; flex-wrap: wrap; }
 
+/* A newer version, above everything else on the page. */
+.update-banner { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-color: rgb(123 97 255 / 0.5); background: var(--accent-soft); }
+.update-banner .text { flex: 1; min-width: 0; }
+.update-banner .title { margin-bottom: 0; }
+.update-banner .small { color: var(--fg-2); margin-top: 2px; }
+.update-banner.required { border-color: var(--loss-line); background: var(--loss-bg); }
+.update-banner.required .button.primary { background: var(--loss); }
+/* The profile reaches the page's top edge; under a banner it keeps the gap the other cards have. */
+.update-banner + section.profile { margin-top: 0; border-top: 1px solid var(--border); }
+
 @media (max-width: 360px) {
   .thead, .trow { grid-template-columns: 20px 1fr 50px 54px; gap: 6px; padding: 0 10px; }
   .trow .who { gap: 6px; }

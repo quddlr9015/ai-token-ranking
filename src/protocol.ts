@@ -76,6 +76,8 @@ export type Overview = {
   signInProviders: SignInProvider[]
   /** A linked sign-in that already had its own account, waiting for the owner to merge it in or not. */
   pendingMerge: { login: string } | null
+  /** A newer version Orca can install, and whether the server asks for it now; null when this one is current. */
+  update: { version: string; required: boolean } | null
 }
 
 /** The person just above and just below on this week's all-model token board. */

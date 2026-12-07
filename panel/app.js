@@ -25,6 +25,10 @@ const AVATAR_TEMPLATES = [
 const HISTORY_DAYS = 20
 /** Invite links open the server's invite page, which shows the code and how to join. */
 const INVITE_ORIGIN = 'https://leagueoftokens.kohanacloud.com/join/'
+/** The plugin's page on Orca's site, whose Open in Orca button shows it in Orca with its Update button. */
+const PLUGIN_PAGE = 'https://orca.dev/plugins/quddlr9015/ai-token-ranking'
+/** The desktop app's own updater (absent in Orca), from app/preload.cjs in the desktop app. */
+const desktopApp = orca.desktopApp ?? null
 const LEAGUE_ERRORS = ['no_league', 'league_full', 'too_many_leagues', 'bad_invite_code', 'bad_league_name', 'not_owner']
 
 const state = {
@@ -69,7 +73,9 @@ const state = {
   /** The username being typed in Settings, kept across redraws; null shows the account's. */
   loginDraft: null,
   loginError: null,
-  actionError: null
+  actionError: null,
+  /** In the desktop app: the downloaded update, { version, required }, or null. */
+  appUpdate: null
 }
 /** Picture addresses already asked of the worker, so a failed one is not asked again on every redraw. */
 const requestedAvatars = new Set()
@@ -932,6 +938,22 @@ function statusText(overview) {
   return overview.scannedAt ? t.updated(ago(overview.scannedAt)) : t.scanning
 }
 
+/**
+ * A newer version: in the desktop app, one already downloaded, installed by restarting; in Orca, one its catalog
+ * offers, updated from the plugin's page. Red when the server asks for it now.
+ */
+function updateBanner(overview) {
+  const update = desktopApp ? state.appUpdate : overview.update
+  if (!update) return ''
+  const [title, action, label] = desktopApp
+    ? [t.updateReady(update.version), 'app-restart', t.updateRestart]
+    : [t.updateAvailable(update.version), 'plugin-update', t.updateOpen]
+  const detail = [update.required ? t.updateRequired : '', desktopApp ? '' : t.updatePluginHint].filter(Boolean).join(' ')
+  return '<div class="notice update-banner' + (update.required ? ' required' : '') + '"><div class="text"><div class="title">' + esc(title) + '</div>' +
+    (detail ? '<div class="small">' + esc(detail) + '</div>' : '') + '</div>' +
+    '<button class="button primary" data-action="' + action + '">' + label + '</button></div>'
+}
+
 function footer(overview) {
   return '<footer><span class="status">' + esc(statusText(overview)) + '</span>' +
     '<button class="icon-button' + (overview.scanning ? ' spin' : '') + '" data-action="refresh" aria-label="' + t.refresh + '" title="' + t.refresh + '"' + (overview.scanning ? ' disabled' : '') + '>' + icon('refresh', 15) + '</button></footer>'
@@ -959,7 +981,7 @@ function render() {
     '<nav class="tabs" role="tablist">' + tabs.map(([id, label]) =>
       '<button class="tab" role="tab" data-action="tab" data-value="' + id + '" aria-selected="' + (state.prefs.tab === id) + '">' + label + '</button>'
     ).join('') + '</nav></header>' +
-    '<main>' + errors + loginPrompt(overview) + body + '</main>' + (showFooter ? footer(overview) : '') + overlay()
+    '<main>' + updateBanner(overview) + errors + loginPrompt(overview) + body + '</main>' + (showFooter ? footer(overview) : '') + overlay()
   const refocus = focused && document.getElementById(focused.id)
   if (refocus) {
     refocus.focus()
@@ -1285,6 +1307,8 @@ const ACTIONS = {
   link: (provider) => run('auth.start', { provider, link: true }),
   'cancel-signin': () => run('auth.cancel'),
   'open-signin': () => orca.shell?.openExternal(state.overview.signIn.url),
+  'plugin-update': () => orca.shell?.openExternal(PLUGIN_PAGE),
+  'app-restart': () => desktopApp.restart(),
   'merge-confirm': () => run('merge.confirm'),
   'merge-cancel': () => run('merge.cancel'),
   'remove-identity': (value) => {
@@ -1411,6 +1435,13 @@ applyTheme()
 applyLanguage()
 render()
 state.overview = await orca.plugin.request('overview.get')
+if (desktopApp) {
+  state.appUpdate = await desktopApp.update().catch(() => null)
+  orca.plugin.on('app.update', (update) => {
+    state.appUpdate = update
+    render()
+  })
+}
 render()
 void loadBoard()
 // Keeps "updated 3 minutes ago" current.

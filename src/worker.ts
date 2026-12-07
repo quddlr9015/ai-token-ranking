@@ -18,6 +18,18 @@ import { scan, type DayTotals, type ScanResult } from './scan'
 const ORCA_CLIS = ['orca', '/usr/local/bin/orca', '/Applications/Orca.app/Contents/Resources/bin/orca']
 /** The plugin's key from a catalog or a Git URL install, then from a local folder. */
 const PLUGIN_KEYS = ['quddlr9015.ai-token-ranking', 'local.ai-token-ranking']
+/** This plugin's version; keep it equal to "version" in orca-plugin.json, which a release changes. */
+const PLUGIN_VERSION = '1.10.0'
+
+/** -1, 0 or 1 as version a ("x.y.z") is older than, the same as or newer than b. */
+function compareVersions(a: string, b: string): number {
+  const left = a.split('.').map(Number)
+  const right = b.split('.').map(Number)
+  for (let index = 0; index < 3; index++) {
+    if (left[index] !== right[index]) return left[index] < right[index] ? -1 : 1
+  }
+  return 0
+}
 
 const runFile = (file: string, args: string[]) =>
   new Promise<boolean>((resolve) => execFile(file, args, { timeout: 15_000 }, (failure) => resolve(!failure)))
@@ -211,6 +223,7 @@ export default function activate(orca: OrcaWorkerApi): void {
   let signInProviders: SignInProvider[] = ['github']
   /** A linked sign-in that belongs to another account, with the server's token for merging that account in. */
   let pendingMerge: { login: string; token: string } | null = null
+  let update: Overview['update'] = null
 
   async function herdrToken(): Promise<string | null> {
     if ((await orca.storage.get(HERDR_SESSION_OFF_KEY)) === true) return null
@@ -416,7 +429,8 @@ export default function activate(orca: OrcaWorkerApi): void {
       uploadedAt,
       signIn: deviceFlow ? { provider: deviceFlow.provider, userCode: deviceFlow.userCode, url: deviceFlow.url, link: deviceFlow.link } : null,
       signInProviders,
-      pendingMerge: pendingMerge && { login: pendingMerge.login }
+      pendingMerge: pendingMerge && { login: pendingMerge.login },
+      update
     }
   }
 
@@ -464,6 +478,20 @@ export default function activate(orca: OrcaWorkerApi): void {
     return health
   }
 
+  /**
+   * Whether Orca's catalog has a newer version, from the server; required when this one is below the server's minimum.
+   * Servers from before /v1/updates, and failed asks, leave the last answer.
+   */
+  async function loadUpdate(): Promise<void> {
+    const reply = await request<{ plugin?: { latest: string | null; minimum: string | null } }>('GET', '/v1/updates').catch(() => null)
+    const latest = reply?.plugin?.latest
+    if (!reply || !latest) return
+    const minimum = reply.plugin?.minimum
+    update = compareVersions(PLUGIN_VERSION, latest) < 0
+      ? { version: latest, required: Boolean(minimum && compareVersions(PLUGIN_VERSION, minimum) < 0) }
+      : null
+  }
+
   async function upload(sessionToken: string, result: ScanResult): Promise<void> {
     const accepted = await serverProviders()
     const sent = ((await orca.storage.get(UPLOADED_KEY)) ?? {}) as Record<string, string>
@@ -497,6 +525,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     publish()
     try {
       pricing = await loadPricing()
+      await loadUpdate()
       scanResult = await scan()
       scannedAt = Date.now()
       await announceNewMakers(explorerOf(scanResult.days))
