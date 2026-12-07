@@ -9,7 +9,7 @@ import type { OrcaWorkerApi } from 'orca/worker'
 import { ApiError, request } from './api'
 import { costMicros, MAKERS, modelMaker, normalizeModel, totalTokens, type Maker, type PricingTable } from './pricing'
 import type {
-  Account, Board, BoardQuery, CountryBoard, DayUsage, Explorer, FamilySplit, FamilyUsage, ModelUsage, Overview, Period, Rival,
+  Account, Board, BoardEntry, BoardQuery, CountryBoard, DayUsage, Explorer, FamilySplit, FamilyUsage, League, ModelUsage, Overview, Period, Rival,
   SignInIdentity, SignInProvider, Totals
 } from './protocol'
 import { scan, type DayTotals, type ScanResult } from './scan'
@@ -68,6 +68,28 @@ type DeviceFlow = {
   provider: SignInProvider; link: boolean; deviceCode: string; userCode: string; url: string; expiresAt: number; intervalMs: number
 }
 type Standing = { rank: number | null; tokens: number; cost_usd: number; commits: number }
+/** A board line as the server sends it. */
+type ServerEntry = {
+  rank: number; previous_rank: number | null; login: string; avatar_url: string | null; country?: string | null
+  tokens: number; cost_usd: number; commits: number
+}
+type ServerLeague = { id: number; name: string; members: number; invite_code: string; owner: boolean }
+const LEAGUE_REFUSALS = ['no_league', 'league_full', 'too_many_leagues', 'bad_invite_code', 'bad_league_name']
+
+const boardEntry = (entry: ServerEntry): BoardEntry => ({
+  rank: entry.rank,
+  previousRank: entry.previous_rank,
+  login: entry.login,
+  country: entry.country ?? null,
+  avatarUrl: entry.avatar_url,
+  tokens: entry.tokens,
+  cost: entry.cost_usd,
+  commits: entry.commits
+})
+const standingOf = (mine: Standing) => ({ rank: mine.rank, tokens: mine.tokens, cost: mine.cost_usd, commits: mine.commits })
+const leagueOf = (league: ServerLeague): League => ({
+  id: league.id, name: league.name, members: league.members, inviteCode: league.invite_code, owner: league.owner
+})
 
 const utcDay = (ms: number) => new Date(ms).toISOString().slice(0, 10)
 const emptyTotals = (): Totals => ({ tokens: 0, cost: 0, commits: 0 })
@@ -552,19 +574,29 @@ export default function activate(orca: OrcaWorkerApi): void {
 
   orca.panels.handle('overview.refresh', () => sync())
 
-  orca.panels.handle('board.get', async ({ period, family, metric, date, country }: BoardQuery) => {
+  orca.panels.handle('board.get', async ({ period, family, metric, date, country, league }: BoardQuery) => {
     // Servers from before every maker had a board call GPT "codex"; newer ones accept that name too.
     const query = new URLSearchParams({ period, family: family === 'gpt' ? 'codex' : family, metric })
     if (date) query.set('date', date)
+    if (league !== undefined) {
+      const reply = await request<{ period: { from: string; to: string }; participants: number; entries: ServerEntry[]; mine: Standing }>(
+        'GET', '/v1/leagues/' + league + '/board?' + query, { token: await signedIn() }
+      )
+      const result: Board = {
+        periodFrom: reply.period.from,
+        periodTo: reply.period.to,
+        participants: reply.participants,
+        entries: reply.entries.map(boardEntry),
+        countries: [],
+        mine: standingOf(reply.mine)
+      }
+      return result
+    }
     if (country) query.set('country', country)
     const sessionToken = await token()
-    type Entry = {
-      rank: number; previous_rank: number | null; login: string; avatar_url: string | null; country?: string | null
-      tokens: number; cost_usd: number; commits: number
-    }
     const [board, mine] = await Promise.all([
       request<{
-        period: { from: string; to: string }; participants: number; entries: Entry[]
+        period: { from: string; to: string }; participants: number; entries: ServerEntry[]
         // Absent on servers from before country boards.
         countries?: { country: string; participants: number }[]
       }>('GET', '/v1/leaderboard?' + query),
@@ -576,20 +608,40 @@ export default function activate(orca: OrcaWorkerApi): void {
       periodFrom: board.period.from,
       periodTo: board.period.to,
       participants: board.participants,
-      entries: board.entries.map((entry) => ({
-        rank: entry.rank,
-        previousRank: entry.previous_rank,
-        login: entry.login,
-        country: entry.country ?? null,
-        avatarUrl: entry.avatar_url,
-        tokens: entry.tokens,
-        cost: entry.cost_usd,
-        commits: entry.commits
-      })),
+      entries: board.entries.map(boardEntry),
       countries: board.countries ?? [],
-      mine: mine && { rank: mine.rank, tokens: mine.tokens, cost: mine.cost_usd, commits: mine.commits }
+      mine: mine && standingOf(mine)
     }
     return result
+  })
+
+  orca.panels.handle('leagues.get', async () => {
+    const reply = await request<{ leagues: ServerLeague[] }>('GET', '/v1/leagues', { token: await signedIn() })
+    return reply.leagues.map(leagueOf)
+  })
+
+  orca.panels.handle('league.create', async ({ name }: { name: string }) => {
+    return leagueRequest('/v1/leagues', { name })
+  })
+
+  orca.panels.handle('league.join', async ({ code }: { code: string }) => {
+    return leagueRequest('/v1/leagues/join', { code })
+  })
+
+  /** Makes or joins a league; refusals the panel words itself come back as their code. */
+  async function leagueRequest(path: string, body: { name: string } | { code: string }): Promise<League> {
+    try {
+      const reply = await request<{ league: ServerLeague }>('POST', path, { token: await signedIn(), body })
+      return leagueOf(reply.league)
+    } catch (failure) {
+      if (failure instanceof ApiError && LEAGUE_REFUSALS.includes(failure.code)) throw new Error(failure.code)
+      throw failure
+    }
+  }
+
+  orca.panels.handle('league.leave', async ({ id }: { id: number }) => {
+    await request('DELETE', '/v1/leagues/' + id, { token: await signedIn() })
+    return null
   })
 
   orca.panels.handle('countries.get', async ({ period, date }: { period: Period; date?: string }) => {

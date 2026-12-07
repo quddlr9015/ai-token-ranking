@@ -26,6 +26,9 @@ const MEDALS = [
   { color: 'var(--silver)', ink: '#1b1b1e' },
   { color: 'var(--bronze)', ink: '#fff' }
 ]
+/** Invite links open the server's invite page, which shows the code and how to join. */
+const INVITE_ORIGIN = 'https://leagueoftokens.kohanacloud.com/join/'
+const LEAGUE_ERRORS = ['no_league', 'league_full', 'too_many_leagues', 'bad_invite_code', 'bad_league_name']
 
 const state = {
   overview: null,
@@ -33,9 +36,19 @@ const state = {
   boardError: null,
   countryBoard: null,
   selectedCountry: null,
+  /** The signed-in user's leagues, null until asked for; the board of the chosen one. */
+  leagues: null,
+  leagueBoard: null,
+  /** 'create' or 'join' while that window is open over the Ranking tab. */
+  leagueDialog: null,
+  /** What is typed in the league window, kept across redraws, and why the server refused it. */
+  leagueDraft: '',
+  leagueError: null,
+  confirmingLeave: false,
+  inviteCopied: false,
   /** A day inside the shown period; null shows the current one. */
   boardDate: null,
-  prefs: { tab: 'usage', scope: 'people', period: 'week', family: 'all', country: 'all', metric: 'tokens', mapLayer: 'usage', language: 'system' },
+  prefs: { tab: 'usage', scope: 'people', period: 'week', family: 'all', country: 'all', league: null, metric: 'tokens', mapLayer: 'usage', language: 'system' },
   /** Pictures as data URLs by their address; the panel cannot load remote images, so the worker fetches them. */
   avatars: {},
   confirmingDelete: false,
@@ -57,6 +70,7 @@ const ICONS = {
   left: '<path d="m15 18-6-6 6-6"/>',
   right: '<path d="m9 18 6-6-6-6"/>',
   close: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+  plus: '<path d="M12 5v14"/><path d="M5 12h14"/>',
   github: '<path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.403 5.403 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4"/><path d="M9 18c-4.51 2-5-2-7-2"/>',
   lock: '<rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>'
 }
@@ -130,7 +144,7 @@ function dropdown(name, label, options, selected, disabled = false) {
 /** Options are [value, label] pairs; a third item set to true disables that option alone. */
 function segmented(name, options, selected, disabled = false) {
   return '<div class="segmented" role="group">' + options.map(([value, label, off = false]) =>
-    '<button data-action="' + name + '" data-value="' + value + '" aria-pressed="' + (value === selected) + '"' + (disabled || off ? ' disabled' : '') + '>' + label + '</button>'
+    '<button type="button" data-action="' + name + '" data-value="' + value + '" aria-pressed="' + (value === selected) + '"' + (disabled || off ? ' disabled' : '') + '>' + label + '</button>'
   ).join('') + '</div>'
 }
 
@@ -374,16 +388,14 @@ function countriesView(overview) {
 }
 
 function rankingTab(overview) {
-  const scope = segmented('scope', [['people', t.people], ['countries', t.countries]], state.prefs.scope)
+  const scope = segmented('scope', [['people', t.people], ['countries', t.countries], ['leagues', t.leagues]], state.prefs.scope)
   if (state.prefs.scope === 'countries') return '<div class="scope">' + scope + '</div>' + countriesView(overview)
+  if (state.prefs.scope === 'leagues') return '<div class="scope">' + scope + '</div>' + leaguesView(overview)
   const { board, prefs } = state
-  const byCommits = prefs.metric === 'commits'
   const parts = ['<div class="scope">' + scope + '</div>']
   if (!overview.account) parts.push(signInCard(overview))
   else if (board) parts.push('<section>' + meCard(overview, board) + '</section>')
 
-  const atCurrent = !board || board.periodTo >= todayUtc()
-  const families = [['all', t.allAis], ...FAMILY_IDS.map((family) => [family, familyLabel(family)])]
   // Countries come with the board; a saved country with no one on this board still shows as chosen.
   const boardCountries = board?.countries ?? []
   const regions = [['all', '🌐 ' + t.worldwide],
@@ -397,25 +409,84 @@ function rankingTab(overview) {
     const join = account && !(account.showFlag && account.shareCountry) ? ' ' + t.countryBoardJoin(t.showFlag) : ''
     countryNote = '<div class="muted small">' + t.countryBoardNote + join + '</div>'
   }
-  const boardParts = ['<div class="controls"><div class="filters">' +
-    dropdown('family', 'AI', families, byCommits ? 'all' : prefs.family, byCommits) +
-    dropdown('country', t.countryLabel, regions, prefs.country) + '</div>' +
+  parts.push(boardSection(board, familyDropdown() + dropdown('country', t.countryLabel, regions, prefs.country), countryNote))
+  if (state.boardError) parts.push(notice(t.boardFailed, state.boardError, 'error'))
+  return parts.join('')
+}
+
+function familyDropdown() {
+  const byCommits = state.prefs.metric === 'commits'
+  const families = [['all', t.allAis], ...FAMILY_IDS.map((family) => [family, familyLabel(family)])]
+  return dropdown('family', 'AI', families, byCommits ? 'all' : state.prefs.family, byCommits)
+}
+
+/** A board with its filters, period and metric controls, podium and rows. */
+function boardSection(board, filters, note) {
+  const { prefs } = state
+  const atCurrent = !board || board.periodTo >= todayUtc()
+  const boardParts = ['<div class="controls"><div class="filters">' + filters + '</div>' +
     '<div class="line">' + segmented('period', [['day', t.day], ['week', t.week], ['month', t.month]], prefs.period) +
     segmented('metric', [['tokens', t.tokens], ['commits', t.commits]], prefs.metric) + '</div>' +
     '<div class="line"><div class="period"><button class="icon-button" data-action="prev" aria-label="' + t.previous + '"' + (board ? '' : ' disabled') + '>' + icon('left', 15) + '</button>' +
     '<span class="label">' + (board ? periodLabel(board) : '…') + '</span>' +
     '<button class="icon-button" data-action="next" aria-label="' + t.next + '"' + (atCurrent ? ' disabled' : '') + '>' + icon('right', 15) + '</button>' +
-    (board ? '<span class="count num">' + t.ranked(count(board.participants)) + '</span>' : '') + '</div></div>' + countryNote + '</div>']
+    (board ? '<span class="count num">' + t.ranked(count(board.participants)) + '</span>' : '') + '</div></div>' + note + '</div>']
 
   if (board) {
-    const me = overview.account?.login
+    const me = state.overview.account?.login
     if (board.entries.length === 0) boardParts.push('<div class="empty-text">' + t.emptyBoard + '</div>')
     else if (board.entries.length >= 3) boardParts.push(podium(board.entries), rows(board.entries.slice(3), me))
     else boardParts.push(rows(board.entries, me))
   }
-  parts.push('<section class="board">' + boardParts.join('') + '</section>')
-  if (state.boardError) parts.push(notice(t.boardFailed, state.boardError, 'error'))
+  return '<section class="board">' + boardParts.join('') + '</section>'
+}
+
+const currentLeague = () => state.leagues?.find((league) => league.id === state.prefs.league) ?? state.leagues?.[0] ?? null
+
+/** The leagues tab: an invitation to make or join one, or the chosen league's invite, board and leave button. */
+function leaguesView(overview) {
+  if (!overview.account) return signInCard(overview)
+  const error = state.boardError ? notice(t.boardFailed, state.boardError, 'error') : ''
+  if (!state.leagues) return error || '<div class="empty-text">…</div>'
+  const league = currentLeague()
+  if (!league) {
+    return '<section class="stack"><div class="title">' + t.leaguesTitle + '</div><div class="muted small">' + t.leaguesIntro + '</div>' +
+      '<div class="avatar-buttons"><button class="button primary" data-action="league-dialog" data-value="create">' + t.leagueCreate + '</button>' +
+      '<button class="button" data-action="league-dialog" data-value="join">' + t.leagueJoin + '</button></div></section>' + error
+  }
+  const choices = state.leagues.map((item) => [String(item.id), item.name + ' · ' + t.leagueMembers(count(item.members))])
+  const code = league.inviteCode.slice(0, 4) + '-' + league.inviteCode.slice(4)
+  const head = '<section class="stack"><div class="league-pick">' + dropdown('league', t.leagues, choices, String(league.id)) +
+    '<button class="icon-button" data-action="league-dialog" data-value="create" aria-label="' + t.leagueAdd + '" title="' + t.leagueAdd + '">' + icon('plus', 16) + '</button></div>' +
+    '<div class="invite"><div><div class="muted small">' + t.leagueInvite + '</div><div class="invite-code num">' + code + '</div></div>' +
+    '<button class="button" data-action="league-copy">' + (state.inviteCopied ? t.leagueCopied : t.leagueCopyLink) + '</button></div>' +
+    '<input id="invite-link" class="input invite-link" readonly value="' + esc(INVITE_ORIGIN + code) + '" aria-label="' + t.leagueCopyLink + '"></section>'
+  const parts = [head]
+  const board = state.leagueBoard
+  if (board) parts.push('<section>' + meCard(overview, board) + '</section>')
+  parts.push(boardSection(board, familyDropdown(), '<div class="muted small">' + t.leagueVisibility + '</div>'))
+  parts.push(error)
+  const leaveLabel = league.owner ? t.leagueDelete : t.leagueLeave
+  parts.push(state.confirmingLeave
+    ? '<div class="danger-row"><span class="small">' + (league.owner ? t.leagueDeleteConfirm : t.leagueLeaveConfirm)(esc(league.name)) + '</span>' +
+      '<button class="button danger solid" data-action="league-leave-confirm">' + leaveLabel + '</button>' +
+      '<button class="button ghost" data-action="league-leave-cancel">' + t.cancel + '</button></div>'
+    : '<div class="danger-row"><button class="button ghost danger" data-action="league-leave">' + leaveLabel + '</button></div>')
   return parts.join('')
+}
+
+/** The window for making a league or joining one with a code, over the Ranking tab. */
+function leagueDialog() {
+  const creating = state.leagueDialog === 'create'
+  const hint = state.leagueError
+    ? '<div class="small error-text">' + esc(state.leagueError) + '</div>'
+    : '<div class="muted small">' + (creating ? t.leagueCreateHint : t.leagueJoinHint) + '</div>'
+  return '<div class="picker-backdrop"><form class="picker" data-form="league" role="dialog" aria-modal="true" aria-label="' + t.leaguesTitle + '">' +
+    '<div class="picker-head">' + segmented('league-dialog', [['create', t.leagueCreate], ['join', t.leagueJoin]], state.leagueDialog) +
+    '<button type="button" class="icon-button" data-action="overlay-close" aria-label="' + t.close + '">' + icon('close', 15) + '</button></div>' +
+    '<input id="league-input" class="input" name="value" value="' + esc(state.leagueDraft) + '" maxlength="' + (creating ? 40 : 200) + '"' +
+    ' placeholder="' + (creating ? t.leagueNamePlaceholder : t.leagueCodePlaceholder) + '" autocomplete="off" spellcheck="false" data-input="league">' +
+    hint + '<button class="button primary" type="submit">' + (creating ? t.leagueCreate : t.leagueJoin) + '</button></form></div>'
 }
 
 // ---- Settings ----
@@ -461,10 +532,17 @@ function profileCard(overview) {
 function avatarPicker() {
   return '<div class="picker-backdrop"><div class="picker" role="dialog" aria-modal="true" aria-label="' + esc(t.avatarTemplates) + '">' +
     '<div class="picker-head">' + t.avatarTemplates +
-    '<button class="icon-button" data-action="avatar-picker-close" aria-label="' + t.close + '">' + icon('close', 15) + '</button></div>' +
+    '<button class="icon-button" data-action="overlay-close" aria-label="' + t.close + '">' + icon('close', 15) + '</button></div>' +
     '<div class="avatar-templates">' + AVATAR_TEMPLATES.map((name) =>
       '<button data-action="avatar-template" data-value="' + name + '"><img src="avatars/' + name + '.jpg" alt=""></button>'
     ).join('') + '</div></div></div>'
+}
+
+/** The window open over the current tab, if any. */
+function overlay() {
+  if (state.avatarPicker && state.prefs.tab === 'settings') return avatarPicker()
+  if (state.leagueDialog && state.prefs.tab === 'ranking') return leagueDialog()
+  return ''
 }
 
 /** The sign-ins that open this account, with buttons to add the missing ones and remove extra ones. */
@@ -572,8 +650,7 @@ function render() {
     '<nav class="tabs" role="tablist">' + tabs.map(([id, label]) =>
       '<button class="tab" role="tab" data-action="tab" data-value="' + id + '" aria-selected="' + (state.prefs.tab === id) + '">' + icon(id, 15) + label + '</button>'
     ).join('') + '</nav></header>' +
-    '<main>' + errors + loginPrompt(overview) + body + '</main>' + footer(overview) +
-    (state.avatarPicker && state.prefs.tab === 'settings' ? avatarPicker() : '')
+    '<main>' + errors + loginPrompt(overview) + body + '</main>' + footer(overview) + overlay()
   const refocus = focused && document.getElementById(focused.id)
   if (refocus) {
     refocus.focus()
@@ -662,6 +739,7 @@ function applyLanguage() {
 
 async function loadBoard() {
   if (state.prefs.scope === 'countries') return loadCountries()
+  if (state.prefs.scope === 'leagues') return loadLeagueBoard()
   const { period, family, metric, country } = state.prefs
   // Commits are ranked across all models only.
   const query = { period, family: metric === 'commits' ? 'all' : family, metric }
@@ -689,6 +767,82 @@ async function loadCountries() {
   render()
 }
 
+/** Loads the user's leagues the first time, then the chosen league's board. */
+async function loadLeagueBoard() {
+  if (!state.overview?.account) return render()
+  try {
+    state.leagues ??= await orca.plugin.request('leagues.get')
+    const league = currentLeague()
+    if (league) {
+      const { period, family, metric } = state.prefs
+      const query = { period, family: metric === 'commits' ? 'all' : family, metric, league: league.id }
+      if (state.boardDate) query.date = state.boardDate
+      state.leagueBoard = await orca.plugin.request('board.get', query)
+    }
+    state.boardError = null
+  } catch (failure) {
+    state.boardError = failureText(failure)
+  }
+  render()
+}
+
+function openLeagueDialog(mode) {
+  state.leagueDialog = mode
+  state.leagueError = null
+  render()
+  document.getElementById('league-input')?.focus()
+}
+
+/** Makes or joins a league from its window, then shows that league's board. */
+async function submitLeague(value) {
+  const creating = state.leagueDialog === 'create'
+  try {
+    const league = creating
+      ? await orca.plugin.request('league.create', { name: value })
+      : await orca.plugin.request('league.join', { code: value })
+    state.leagueDialog = null
+    state.leagueDraft = ''
+    state.leagueError = null
+    state.leagues = null
+    chooseBoard({ scope: 'leagues', league: league.id })
+  } catch (failure) {
+    const reason = failureText(failure)
+    const code = LEAGUE_ERRORS.find((name) => reason.includes(name))
+    state.leagueError = code ? t.leagueErrors[code] : reason
+    render()
+  }
+}
+
+async function leaveLeague() {
+  state.confirmingLeave = false
+  try {
+    await orca.plugin.request('league.leave', { id: currentLeague().id })
+    state.leagues = null
+    state.leagueBoard = null
+    chooseBoard({ league: null })
+  } catch (failure) {
+    state.boardError = failureText(failure)
+    render()
+  }
+}
+
+/** Copies the invite link; where the clipboard is not offered, the link field is selected and copied. */
+async function copyInvite() {
+  const field = document.getElementById('invite-link')
+  try {
+    await navigator.clipboard.writeText(field.value)
+  } catch {
+    field.select()
+    document.execCommand('copy')
+  }
+  state.inviteCopied = true
+  render()
+  setTimeout(() => {
+    state.inviteCopied = false
+    render()
+  }, 2000)
+}
+
 async function run(name, input) {
   try {
     state.overview = await orca.plugin.request(name, input)
@@ -711,7 +865,7 @@ function chooseBoard(changes, boardDate = null) {
   void loadBoard()
 }
 
-const shownBoard = () => (state.prefs.scope === 'countries' ? state.countryBoard : state.board)
+const shownBoard = () => ({ countries: state.countryBoard, leagues: state.leagueBoard })[state.prefs.scope] ?? state.board
 
 const ACTIONS = {
   tab: (value) => choose({ tab: value }),
@@ -744,12 +898,21 @@ const ACTIONS = {
   'toggle-flag': () => run('account.set', { showFlag: !state.overview.account.showFlag }),
   'avatar-choice': (value) => run('avatar.set', { choice: value }),
   'avatar-picker': () => { state.avatarPicker = true; render() },
-  'avatar-picker-close': () => { state.avatarPicker = false; render() },
+  'overlay-close': () => {
+    state.avatarPicker = false
+    state.leagueDialog = null
+    render()
+  },
   'avatar-template': (name) => {
     state.avatarPicker = false
     render()
     return uploadTemplate(name)
   },
+  'league-dialog': (mode) => openLeagueDialog(mode),
+  'league-copy': () => copyInvite(),
+  'league-leave': () => { state.confirmingLeave = true; render() },
+  'league-leave-cancel': () => { state.confirmingLeave = false; render() },
+  'league-leave-confirm': () => leaveLeague(),
   signout: () => run('auth.signOut'),
   delete: () => { state.confirmingDelete = true; render() },
   'delete-cancel': () => { state.confirmingDelete = false; render() },
@@ -757,8 +920,8 @@ const ACTIONS = {
 }
 
 document.addEventListener('click', (event) => {
-  // A click on the dimmed area around the character picker closes it.
-  if (event.target.classList.contains('picker-backdrop')) return ACTIONS['avatar-picker-close']()
+  // A click on the dimmed area around a window closes it.
+  if (event.target.classList.contains('picker-backdrop')) return ACTIONS['overlay-close']()
   const target = event.target.closest('[data-action]')
   if (!target || target.disabled) return
   void ACTIONS[target.dataset.action]?.(target.dataset.value)
@@ -773,9 +936,17 @@ document.addEventListener('change', (event) => {
   }
   if (target.dataset.change === 'avatar-file') void uploadAvatar(target.files[0])
   if (target.dataset.change === 'family' || target.dataset.change === 'country') chooseBoard({ [target.dataset.change]: target.value })
+  if (target.dataset.change === 'league') {
+    state.confirmingLeave = false
+    chooseBoard({ league: Number(target.value) })
+  }
 })
 
 document.addEventListener('input', (event) => {
+  if (event.target.dataset.input === 'league') {
+    state.leagueDraft = event.target.value
+    return
+  }
   if (event.target.dataset.input !== 'login') return
   state.loginDraft = event.target.value
   state.loginError = null
@@ -788,13 +959,18 @@ document.addEventListener('input', (event) => {
 })
 
 document.addEventListener('submit', (event) => {
+  if (event.target.dataset.form === 'league') {
+    event.preventDefault()
+    void submitLeague(new FormData(event.target).get('value').trim())
+    return
+  }
   if (event.target.dataset.form !== 'login') return
   event.preventDefault()
   void saveLogin(new FormData(event.target).get('login').trim())
 })
 
 document.addEventListener('keydown', (event) => {
-  if (event.key === 'Escape' && state.avatarPicker) ACTIONS['avatar-picker-close']()
+  if (event.key === 'Escape' && (state.avatarPicker || state.leagueDialog)) ACTIONS['overlay-close']()
 })
 
 // A picture dropped on your own picture in Settings becomes the uploaded one.
@@ -810,6 +986,11 @@ document.addEventListener('drop', (event) => {
 orca.plugin.on('overview.changed', (overview) => {
   const previous = state.overview
   state.overview = overview
+  // Another account (or none) has other leagues.
+  if (previous?.account?.login !== overview.account?.login) {
+    state.leagues = null
+    state.leagueBoard = null
+  }
   render()
   if (previous?.account?.login !== overview.account?.login || previous?.uploadedAt !== overview.uploadedAt) void loadBoard()
 })

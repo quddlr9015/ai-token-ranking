@@ -91,8 +91,14 @@ export type Rival = {
 /** The AI makers used this month (other excluded), out of the named ones. */
 export type Explorer = { used: Maker[]; total: number }
 
-/** `country` (ISO 3166-1 alpha-2) narrows the board to the people in it who show their flag. */
-export type BoardQuery = { period: Period; family: Family; metric: Metric; date?: string; country?: string }
+/**
+ * `country` (ISO 3166-1 alpha-2) narrows the board to the people in it who show their flag.
+ * `league` shows that league's board instead, for its members only.
+ */
+export type BoardQuery = { period: Period; family: Family; metric: Metric; date?: string; country?: string; league?: number }
+
+/** A private league the signed-in user is in; `owner` says whether they made it. */
+export type League = { id: number; name: string; members: number; inviteCode: string; owner: boolean }
 
 export type BoardEntry = {
   rank: number
@@ -144,6 +150,13 @@ declare module 'orca' {
     'board.get': { input: BoardQuery; output: Board }
     /** Usage summed per country, with the Claude/Codex split. */
     'countries.get': { input: { period: Period; date?: string }; output: CountryBoard }
+    /** The leagues the signed-in user is in. */
+    'leagues.get': { output: League[] }
+    'league.create': { input: { name: string }; output: League }
+    /** Joins with an invite code or invite link; fails with "no_league", "league_full" or "too_many_leagues". */
+    'league.join': { input: { code: string }; output: League }
+    /** Leaves the league; for its owner this deletes it. */
+    'league.leave': { input: { id: number }; output: null }
     /** Starts a provider's device flow; with `link`, the sign-in is added to the signed-in account. */
     'auth.start': { input: { provider: SignInProvider; link?: boolean }; output: Overview }
     'auth.cancel': { output: Overview }
