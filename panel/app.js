@@ -16,6 +16,8 @@ const DAY_MS = 24 * 60 * 60 * 1000
 const AVATAR_SIZE = 128
 const AVATAR_MAX_BYTES = 64 * 1024
 const AVATAR_COLORS = ['#1e8e5a', '#c15f3c', '#a43f86', '#3e4fa8', '#9a4a21', '#5b6676']
+/** Ready-made pictures in panel/avatars/; picking one uploads it like a photo of your own. */
+const AVATAR_TEMPLATES = ['knight', 'wizard', 'ninja', 'viking', 'archer', 'robot', 'pirate', 'king']
 const MEDALS = [
   { color: 'var(--gold)', ink: '#1b1b1e' },
   { color: 'var(--silver)', ink: '#1b1b1e' },
@@ -446,7 +448,11 @@ function profileCard(overview) {
     '<div class="avatar-controls"><div class="title">' + t.avatarTitle + '</div>' +
     '<div class="line">' + segmented('avatar-choice', choices, account.avatarChoice) +
     '<label class="button">' + t.avatarChoose + '<input type="file" accept="image/png,image/jpeg,image/webp" data-change="avatar-file" hidden></label></div>' +
-    '<div class="muted small">' + t.avatarHint + '</div></div></section>'
+    '<div class="muted small">' + t.avatarHint + '</div>' +
+    '<div class="muted small">' + t.avatarTemplates + '</div>' +
+    '<div class="avatar-templates">' + AVATAR_TEMPLATES.map((name) =>
+      '<button data-action="avatar-template" data-value="' + name + '"><img src="avatars/' + name + '.jpg" alt=""></button>'
+    ).join('') + '</div></div></section>'
 }
 
 /** The sign-ins that open this account, with buttons to add the missing ones and remove extra ones. */
@@ -579,9 +585,9 @@ async function fetchAvatars() {
   render()
 }
 
-/** Crops the middle square of an image file to AVATAR_SIZE pixels and encodes it as WebP. */
-async function squareImage(file) {
-  const bitmap = await createImageBitmap(file)
+/** Crops the middle square of an image file or loaded image to AVATAR_SIZE pixels and encodes it as WebP. */
+async function squareImage(source) {
+  const bitmap = await createImageBitmap(source)
   const side = Math.min(bitmap.width, bitmap.height)
   const canvas = document.createElement('canvas')
   canvas.width = AVATAR_SIZE
@@ -592,17 +598,24 @@ async function squareImage(file) {
   return image
 }
 
-async function uploadAvatar(file) {
-  if (!file) return
+async function uploadAvatar(source) {
+  if (!source) return
   let image
   try {
-    image = await squareImage(file)
+    image = await squareImage(source)
   } catch {
     state.actionError = t.avatarFailed
     render()
     return
   }
   await run('avatar.upload', { image })
+}
+
+async function uploadTemplate(name) {
+  const image = new Image()
+  image.src = 'avatars/' + name + '.jpg'
+  await image.decode()
+  await uploadAvatar(image)
 }
 
 async function saveLogin(login) {
@@ -717,6 +730,7 @@ const ACTIONS = {
   'toggle-alerts': () => run('alerts.set', { on: !state.overview.alerts }),
   'toggle-flag': () => run('account.set', { showFlag: !state.overview.account.showFlag }),
   'avatar-choice': (value) => run('avatar.set', { choice: value }),
+  'avatar-template': (name) => uploadTemplate(name),
   signout: () => run('auth.signOut'),
   delete: () => { state.confirmingDelete = true; render() },
   'delete-cancel': () => { state.confirmingDelete = false; render() },
