@@ -328,10 +328,14 @@ function tierCard(overview) {
 }
 
 /** Today, this week and this month: the cost large, the tokens under it. */
+/** Today, this week and this month, and for a signed-in account everything it has uploaded. */
 function figures(overview) {
-  const figure = (label, totals) => '<div><small>' + label + '</small><span class="num">' + money(totals.cost) + '</span>' +
+  const figure = (label, totals, title = '') => '<div' + (title ? ' title="' + esc(title) + '"' : '') + '><small>' + label + '</small><span class="num">' + money(totals.cost) + '</span>' +
     '<small class="num">' + t.tokensUnit(tokens(totals.tokens)) + '</small></div>'
-  return '<div class="sum-figures">' + figure(t.today, overview.today) + figure(t.thisWeek, overview.week) + figure(t.thisMonth, overview.month) + '</div>'
+  const lifetime = overview.account?.lifetime
+  const since = lifetime && new Date(lifetime.since + '-01T00:00:00Z').toLocaleDateString(language, { year: 'numeric', month: 'long', timeZone: 'UTC' })
+  return '<div class="sum-figures' + (lifetime ? ' four' : '') + '">' + figure(t.today, overview.today) + figure(t.thisWeek, overview.week) + figure(t.thisMonth, overview.month) +
+    (lifetime ? figure(t.lifetime, lifetime, t.lifetimeSince(since)) : '') + '</div>'
 }
 
 /**

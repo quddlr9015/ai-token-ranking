@@ -261,7 +261,9 @@ export default function activate(orca: OrcaWorkerApi): void {
         listed: boolean; share_commits: boolean; share_country?: boolean; show_flag?: boolean
         avatar?: 'github' | 'custom' | 'initials'; has_custom_avatar?: boolean
       }
-    }>('GET', '/v1/me?period=week&metric=tokens', { token: sessionToken })
+      // Absent on servers from before lifetime totals.
+      lifetime?: { tokens: number; cost_usd: number; since: string | null }
+    }>('GET', '/v1/me?period=week&metric=tokens&lifetime=1', { token: sessionToken })
     account = {
       login: me.user.login,
       loginSource: me.user.login_source ?? 'github',
@@ -275,7 +277,8 @@ export default function activate(orca: OrcaWorkerApi): void {
       avatarChoice: me.settings.avatar ?? 'github',
       hasCustomAvatar: me.settings.has_custom_avatar ?? false,
       githubAvatarUrl: me.user.github_avatar_url ?? me.user.avatar_url,
-      country: me.user.country ?? null
+      country: me.user.country ?? null,
+      lifetime: me.lifetime && me.lifetime.since ? { tokens: me.lifetime.tokens, cost: me.lifetime.cost_usd, since: me.lifetime.since } : null
     }
     weekRank = me.rank
     weekTokens = me.tokens

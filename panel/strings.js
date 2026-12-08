@@ -46,6 +46,8 @@ const en = {
   tabRanking: 'Ranking',
   tabSettings: 'Settings',
   today: 'Today',
+  lifetime: 'All time',
+  lifetimeSince: (month) => 'Everything uploaded since ' + month,
   thisMonth: 'This month',
   last30: 'Last 30 days',
   last30Detail: (tokens, commits) => tokens + ' tokens, ' + commits + ' commits',
@@ -235,6 +237,8 @@ const ko = {
   tabRanking: '랭킹',
   tabSettings: '설정',
   today: '오늘',
+  lifetime: '누적',
+  lifetimeSince: (month) => month + '부터 올린 전체 사용량',
   thisMonth: '이번 달',
   last30: '최근 30일',
   last30Detail: (tokens, commits) => tokens + ' 토큰, 커밋 ' + commits + '개',
@@ -380,6 +384,8 @@ const ko = {
 
 const ja = {
   today: '今日',
+  lifetime: '累計',
+  lifetimeSince: (month) => month + 'からアップロードした合計',
   thisMonth: '今月',
   last30: '過去30日',
   last30Detail: (tokens, commits) => tokens + ' トークン、コミット ' + commits + ' 件',
@@ -569,6 +575,8 @@ const ja = {
 
 const zhHans = {
   today: '今天',
+  lifetime: '累计',
+  lifetimeSince: (month) => '自 ' + month + ' 起上传的全部用量',
   thisMonth: '本月',
   last30: '最近 30 天',
   last30Detail: (tokens, commits) => tokens + ' tokens，' + commits + ' 次提交',
@@ -757,6 +765,8 @@ const zhHans = {
 }
 
 const zhHant = {
+  lifetime: '累計',
+  lifetimeSince: (month) => '自 ' + month + ' 起上傳的全部用量',
   ...zhHans,
   last30: '最近 30 天',
   last30Detail: (tokens, commits) => tokens + ' tokens，' + commits + ' 次提交',
@@ -927,6 +937,8 @@ const zhHant = {
 }
 
 const es = {
+  lifetime: 'Total',
+  lifetimeSince: (month) => 'Todo lo subido desde ' + month,
   today: 'Hoy',
   thisMonth: 'Este mes',
   last30: 'Últimos 30 días',
@@ -1116,6 +1128,8 @@ const es = {
 }
 
 const fr = {
+  lifetime: 'Cumul',
+  lifetimeSince: (month) => 'Tout ce qui a été envoyé depuis ' + month,
   today: "Aujourd'hui",
   thisMonth: 'Ce mois-ci',
   last30: '30 derniers jours',
@@ -1305,6 +1319,8 @@ const fr = {
 }
 
 const de = {
+  lifetime: 'Gesamt',
+  lifetimeSince: (month) => 'Alles seit ' + month + ' Hochgeladene',
   today: 'Heute',
   thisMonth: 'Dieser Monat',
   last30: 'Letzte 30 Tage',

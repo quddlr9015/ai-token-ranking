@@ -40,6 +40,11 @@ export type Account = {
   hasCustomAvatar: boolean
   /** The sign-in picture (GitHub's, else Google's), offered in Settings even while another is shown. */
   githubAvatarUrl: string | null
+  /**
+   * Everything uploaded for the account, from the server's monthly totals, and the first month ("YYYY-MM") with usage;
+   * null before the first upload and on servers from before lifetime totals.
+   */
+  lifetime: { tokens: number; cost: number; since: string } | null
 }
 
 export type Overview = {
