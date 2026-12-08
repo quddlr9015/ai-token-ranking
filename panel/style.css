@@ -162,6 +162,17 @@ main > section.profile {
 .chart-card > h2 { margin: 12px 0 8px; }
 .standing { display: flex; align-items: center; gap: 4px; margin-top: 3px; font-size: 12px; white-space: nowrap; overflow: hidden; }
 .standing .muted { overflow: hidden; text-overflow: ellipsis; }
+.standing[data-action] { cursor: pointer; }
+.standing svg { flex: none; color: var(--muted-fg); }
+.standing[data-action]:hover .muted { color: var(--fg-2); }
+.tier-table { gap: 10px; }
+.tier-rows { display: flex; flex-direction: column; gap: 2px; }
+.tier-row { display: grid; grid-template-columns: 30px 1fr auto auto; align-items: center; gap: 10px; padding: 4px 8px; border-radius: 9px; }
+.tier-row .name { font-weight: 800; font-size: 13px; }
+.tier-row .rule { color: var(--fg-2); font-size: 13px; text-align: right; }
+.tier-row.own { background: color-mix(in srgb, var(--tier) 16%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tier) 55%, transparent); }
+.tier-row .here { font-size: 11px; font-weight: 800; color: #fff; background: var(--accent); border-radius: 5px; padding: 1px 6px; }
+.tier-table p { margin: 0; }
 .profile .progress { position: relative; margin-top: 10px; }
 .profile .progress-track { background: var(--tint); }
 .chart { display: flex; align-items: flex-end; gap: 2px; height: 52px; }

@@ -71,6 +71,8 @@ const state = {
   loginError: null,
   /** The login of the person whose card is open over the ranking, or null. */
   player: null,
+  /** True while the season's tier table is open over the Usage tab. */
+  tierTable: false,
   /** The name of the dropdown whose menu is open, or null. */
   openDropdown: null,
   actionError: null,
@@ -201,6 +203,20 @@ const tierColor = (tier) => 'var(--tier-' + TIERS[tier].id + ')'
 /** The lowest place a tier reaches on a board of 'participants'; first place always reaches every tier. */
 const tierCutoff = (tier, participants) => Math.max(1, Math.floor(TIERS[tier].top * participants))
 const tierOf = (rank, participants) => TIERS.findLastIndex((_, tier) => rank <= tierCutoff(tier, participants))
+const DIAMOND = TIERS.findIndex((tier) => tier.id === 'diamond')
+
+/**
+ * A tier this season. With the season's token thresholds (Iron to Diamond, set from last season and fixed for this one),
+ * this month's tokens decide up to Diamond and the place on the board decides Master and above; a season without
+ * thresholds goes by place alone. No usage, no tier.
+ */
+function seasonTier(monthTokens, rank, season) {
+  if (!season.thresholds) return rank ? tierOf(rank, season.participants) : null
+  if (!(monthTokens > 0)) return null
+  const byTokens = season.thresholds.findLastIndex((minimum) => monthTokens >= minimum)
+  if (byTokens < DIAMOND || !rank) return byTokens
+  return Math.max(DIAMOND, tierOf(rank, season.participants))
+}
 const tierName = (tier) => t.tierNames[tier]
 
 /** A tier's emblem; null draws the unranked one. */
@@ -209,12 +225,12 @@ function emblem(tier, size, className = '') {
   return '<img class="emblem' + (tier === null ? ' unranked' : '') + (className ? ' ' + className : '') + '" src="tiers/' + id + '.png" width="' + size + '" height="' + size + '" alt="">'
 }
 
-/** Someone's tier from their place on this month's worldwide board, or null when that board does not list them. */
+/** Someone's tier from this month's worldwide board, or null when that board does not list them. */
 function tierFor(login) {
   const season = state.season
   if (!season) return null
-  const rank = login === state.overview.account?.login ? season.mine?.rank : season.entries.find((entry) => entry.login === login)?.rank
-  return rank ? tierOf(rank, season.participants) : null
+  const line = login === state.overview.account?.login ? season.mine : season.entries.find((entry) => entry.login === login)
+  return line ? seasonTier(line.tokens, line.rank, season) : null
 }
 
 /** A small emblem and the tier name, or nothing without a tier. */
@@ -256,21 +272,50 @@ function profileHeader(overview) {
 function seasonStanding() {
   const season = state.season
   const mine = season?.mine
-  // How tiers work shows on hover, to keep the profile short.
-  if (!mine?.rank) return { line: '<div class="standing" title="' + esc(t.unrankedNote) + '">' + emblem(null, 16) + '<span class="muted">' + t.unrankedTier + '</span></div>', progress: '' }
-  const tier = tierOf(mine.rank, season.participants)
+  const tier = mine ? seasonTier(mine.tokens, mine.rank, season) : null
+  // The tier line opens the season's tier table.
+  const open = ' data-action="tier-table" role="button" tabindex="0"'
+  if (tier === null || !mine.rank) return { line: '<div class="standing"' + open + '>' + emblem(null, 16) + '<span class="muted">' + t.unrankedTier + '</span></div>', progress: '' }
   const share = Math.max(0.1, Math.round((mine.rank / season.participants) * 1000) / 10)
-  const line = '<div class="standing" title="' + esc(t.tierRule) + '">' + emblem(tier, 16) + '<b style="color:' + tierColor(tier) + '">' + tierName(tier) + '</b>' +
-    '<span class="muted">· ' + t.season(monthLong(todayUtc())) + ' <b class="num">' + rankText(mine.rank) + '</b> · ' + t.topShare(share) + '</span></div>'
+  // Below Diamond a token threshold sets the tier, so the share of the board would only confuse it.
+  const shareText = season.thresholds && tier < DIAMOND ? '' : ' · ' + t.topShare(share)
+  const line = '<div class="standing"' + open + '>' + emblem(tier, 16) + '<b style="color:' + tierColor(tier) + '">' + tierName(tier) + '</b>' +
+    '<span class="muted">· ' + t.season(monthLong(todayUtc())) + ' <b class="num">' + rankText(mine.rank) + '</b>' + shareText + '</span>' + icon('right', 12) + '</div>'
   if (tier === TIERS.length - 1) return { line, progress: '' }
+  const bar = (filled, goal, end) => '<div class="progress" style="--tier:' + tierColor(tier + 1) + ';--tier-dim:' + tierColor(tier) + '"><div class="progress-track"><i style="width:' + Math.min(1, filled) * 100 + '%"></i></div>' +
+    '<div class="progress-text"><span>' + goal + '</span><span class="num">' + end + '</span></div></div>'
+  // Below Diamond, the next tier is a number of tokens away.
+  if (season.thresholds && tier < DIAMOND) {
+    const from = season.thresholds[tier]
+    const to = season.thresholds[tier + 1]
+    return { line, progress: bar((mine.tokens - from) / (to - from), t.toNextTier('<b>' + tierName(tier + 1) + '</b>', tokens(to - mine.tokens)), t.tokensUnit(tokens(to))) }
+  }
   const here = tierCutoff(tier, season.participants)
   const target = tierCutoff(tier + 1, season.participants)
   const filled = here === target ? 1 : (here - mine.rank + 1) / (here - target + 1)
   const holder = season.entries.find((entry) => entry.rank === target)
   const goal = holder ? t.toNextTier('<b>' + tierName(tier + 1) + '</b>', tokens(Math.max(0, holder.tokens - mine.tokens))) : t.toNextTierRank('<b>' + tierName(tier + 1) + '</b>', count(target))
-  const progress = '<div class="progress" style="--tier:' + tierColor(tier + 1) + ';--tier-dim:' + tierColor(tier) + '"><div class="progress-track"><i style="width:' + filled * 100 + '%"></i></div>' +
-    '<div class="progress-text"><span>' + goal + '</span><span class="num">' + rankText(target) + '</span></div></div>'
-  return { line, progress }
+  return { line, progress: bar(filled, goal, rankText(target)) }
+}
+
+/** The season's tiers from the top: what each one takes, with the user's own tier marked. */
+function tierTable() {
+  const season = state.season
+  const mine = season?.mine
+  const own = mine ? seasonTier(mine.tokens, mine.rank, season) : null
+  const rule = (tier) => {
+    if (tier > DIAMOND) return t.tierTopRule(Math.round(TIERS[tier].top * 100))
+    if (!season?.thresholds) return t.topShare(Math.round(TIERS[tier].top * 100))
+    return tier === 0 ? t.tierIronRule : t.tierAtLeast(tokens(season.thresholds[tier]))
+  }
+  const rows = TIERS.map((_, tier) => tier).reverse().map((tier) =>
+    '<div class="tier-row' + (tier === own ? ' own' : '') + '" style="--tier:' + tierColor(tier) + '">' + emblem(tier, 30) +
+    '<span class="name" style="color:' + tierColor(tier) + '">' + tierName(tier) + '</span><span class="rule num">' + rule(tier) + '</span>' +
+    (tier === own ? '<span class="here">' + t.you + '</span>' : '') + '</div>').join('')
+  return '<div class="picker-backdrop"><div class="picker tier-table" role="dialog" aria-modal="true" aria-label="' + esc(t.tierTableTitle(monthLong(todayUtc()))) + '">' +
+    '<div class="picker-head">' + t.tierTableTitle(monthLong(todayUtc())) +
+    '<button class="icon-button" data-action="overlay-close" aria-label="' + t.close + '">' + icon('close', 15) + '</button></div>' +
+    '<div class="tier-rows">' + rows + '</div><p class="muted small">' + (season?.thresholds ? t.thresholdNote : t.tierRule) + '</p></div></div>'
 }
 
 /** Before signing in: this month's tokens, and that signing in gives a tier. */
@@ -754,6 +799,7 @@ function accountPanel(overview) {
 function overlay() {
   if (state.avatarPicker && state.prefs.tab === 'usage' && state.overview.account) return avatarPicker()
   if (state.accountPanel && state.prefs.tab === 'usage' && state.overview.account) return accountPanel(state.overview)
+  if (state.tierTable && state.prefs.tab === 'usage') return tierTable()
   if (state.leagueDialog && state.prefs.tab === 'ranking') return leagueDialog()
   const player = state.player && state.prefs.tab === 'ranking' ? playerEntry(state.player) : null
   if (player) return playerCard(player)
@@ -1234,8 +1280,10 @@ const ACTIONS = {
     state.confirmingDelete = false
     state.leagueDialog = null
     state.player = null
+    state.tierTable = false
     render()
   },
+  'tier-table': () => { state.tierTable = true; render() },
   'avatar-template': (name) => {
     state.avatarPicker = false
     render()
@@ -1327,7 +1375,7 @@ document.addEventListener('keydown', (event) => {
     state.openDropdown = null
     return render()
   }
-  if (event.key === 'Escape' && (state.avatarPicker || state.accountPanel || state.leagueDialog || state.player)) ACTIONS['overlay-close']()
+  if (event.key === 'Escape' && (state.avatarPicker || state.accountPanel || state.leagueDialog || state.player || state.tierTable)) ACTIONS['overlay-close']()
   // Rows, podium places and your own card act with Enter or Space too.
   if ((event.key === 'Enter' || event.key === ' ') && event.target.getAttribute?.('role') === 'button' && event.target.dataset.action) {
     event.preventDefault()
