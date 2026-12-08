@@ -21,8 +21,6 @@ const AVATAR_TEMPLATES = [
   'knight', 'wizard', 'ninja', 'viking', 'archer', 'robot', 'pirate', 'king',
   'fox', 'cat', 'shiba', 'panda', 'rabbit', 'penguin', 'raccoon', 'tiger'
 ]
-/** How many UTC days the record and the top-half shares look back. */
-const HISTORY_DAYS = 20
 /** Invite links open the server's invite page, which shows the code and how to join. */
 const INVITE_ORIGIN = 'https://leagueoftokens.kohanacloud.com/join/'
 /** The plugin's page on Orca's site, whose Open in Orca button shows it in Orca with its Update button. */
@@ -49,18 +47,13 @@ const state = {
   inviteCopied: false,
   /** A day inside the shown period; null shows the current one. */
   boardDate: null,
-  /** By board ('all' or 'league:<id>'): the last HISTORY_DAYS day boards, oldest first (null if they failed), and this month's board. */
-  history: {},
-  seasons: {},
-  historyError: null,
+  /** This month's worldwide board, which sets everyone's tier; undefined until asked for, null when it failed. */
+  season: undefined,
+  seasonError: null,
   /** The user's worldwide place in each of the last three months, null until asked for. */
   pastMonths: null,
-  /** Days of the record opened to their full board. */
-  expanded: new Set(),
   prefs: {
     tab: 'usage', scope: 'people', period: 'month', family: 'all', country: 'all', league: null, metric: 'tokens', mapLayer: 'usage',
-    /** The record shows the worldwide board ('all') or the chosen league ('league'). */
-    record: 'all',
     countryMeasure: 'total', language: 'system',
     /** 'system' follows Orca's or the system's appearance; 'light' and 'dark' keep that one. */
     theme: 'system'
@@ -203,7 +196,7 @@ function emblem(tier, size, className = '') {
 
 /** Someone's tier from their place on this month's worldwide board, or null when that board does not list them. */
 function tierFor(login) {
-  const season = state.seasons.all
+  const season = state.season
   if (!season) return null
   const rank = login === state.overview.account?.login ? season.mine?.rank : season.entries.find((entry) => entry.login === login)?.rank
   return rank ? tierOf(rank, season.participants) : null
@@ -218,17 +211,9 @@ function tierLabel(tier) {
 
 // ---- Record ----
 
-/** History and season boards are kept per board: the worldwide one, or a league's. */
-const boardKey = (league) => (league ? 'league:' + league.id : 'all')
-const recordKey = () => boardKey(state.prefs.record === 'league' ? currentLeague() : null)
-
 const rankText = (rank) => t.rank(count(rank))
 const monthLong = (day) => new Date(day + 'T00:00:00Z').toLocaleDateString(language, { month: 'long', timeZone: 'UTC' })
 const monthShort = (day) => new Date(day + 'T00:00:00Z').toLocaleDateString(language, { month: 'short', timeZone: 'UTC' })
-const dayWithWeekday = (day) =>
-  new Date(day + 'T00:00:00Z').toLocaleDateString(language, { month: 'numeric', day: 'numeric', weekday: 'short', timeZone: 'UTC' })
-const relativeDay = (day) => relative.format(Math.round((Date.parse(day) - Date.parse(todayUtc())) / DAY_MS), 'day')
-const weekStartOf = (day) => shiftDay(day, -((new Date(day + 'T00:00:00Z').getUTCDay() + 6) % 7))
 
 /** Two letters for a model: its line (Opus, Sonnet, Codex…) or else its first two letters. */
 function modelChip(model, family) {
@@ -255,23 +240,12 @@ function profileHeader(overview) {
     '<span class="updated">' + esc(statusText(overview)) + '</span></div></section>'
 }
 
-/** Worldwide or the chosen league, once the user is in one. */
-function recordModes() {
-  const league = currentLeague()
-  if (!league) return ''
-  const onLeague = state.prefs.record === 'league'
-  const size = (key) => (state.seasons[key] ? '<small class="num">' + count(state.seasons[key].participants) + '</small>' : '')
-  return '<div class="modes" role="group">' +
-    '<button data-action="record-scope" data-value="all" aria-pressed="' + !onLeague + '">' + t.globalLeague + size('all') + '</button>' +
-    '<button data-action="record-scope" data-value="league" aria-pressed="' + onLeague + '">' + esc(league.name) + size(boardKey(league)) + '</button></div>'
-}
-
 /**
  * This month's tier from the place on the worldwide board, the share of the board at or above it, and the way to
  * the next tier: the tokens of whoever holds that tier's lowest place when the board lists them, else that place.
  */
 function tierCard(overview) {
-  const season = state.seasons.all
+  const season = state.season
   const mine = season?.mine
   const head = '<h2>' + t.season(monthLong(todayUtc())) + '<small>' + t.globalLeague + '</small></h2>'
   const monthTokens = mine?.tokens ?? overview.month.tokens
@@ -298,160 +272,70 @@ function tierCard(overview) {
     progress + '<p class="card-note">' + t.tierRule + '</p></section>'
 }
 
-/** Each shown day, newest first, with the user's standing and the badges it earned. */
-function matchesOf(days, overview) {
-  const usage = new Map(overview.recent.map((day) => [day.day, day]))
-  let best = 0
-  let previousRank = null
-  let streak = 0
-  const list = days.map((board) => {
-    const mine = board.mine?.rank ? board.mine : null
-    const badges = []
-    streak = mine ? streak + 1 : 0
-    if (mine) {
-      if (mine.rank === 1 && previousRank > 1) badges.push([t.badgeRetake, 'gold'])
-      else if (previousRank && mine.rank < previousRank) badges.push([t.badgeClimb(previousRank - mine.rank), 'blue'])
-      if (best > 0 && mine.tokens > best) badges.push([t.badgeBest, 'violet'])
-      if (mine.commits > 0 && board.entries.every((entry) => entry.commits <= mine.commits)) badges.push([t.badgeCommits, 'green'])
-      if (streak === 5 || streak === 10) badges.push([t.badgeStreak(streak), 'gray'])
-      best = Math.max(best, mine.tokens)
-      previousRank = mine.rank
-    }
-    return { day: board.periodFrom, board, mine, usage: usage.get(board.periodFrom), badges: badges.slice(0, 2) }
-  })
-  return list.reverse()
+/** Today, this week and this month: the cost large, the tokens under it. */
+function figuresCard(overview) {
+  const figure = (label, totals) => '<div><small>' + label + '</small><span class="num">' + money(totals.cost) + '</span>' +
+    '<small class="num">' + t.tokensUnit(tokens(totals.tokens)) + '</small></div>'
+  return '<section class="card"><div class="sum-figures">' + figure(t.today, overview.today) + figure(t.thisWeek, overview.week) +
+    figure(t.thisMonth, overview.month) + '</div></section>'
 }
 
-function summaryCard(matches) {
-  const played = matches.filter((match) => match.mine)
-  const head = '<h2>' + t.recentDays(HISTORY_DAYS) + '<small>' + t.daysPlayed(played.length) + '</small></h2>'
-  if (played.length === 0) return '<section class="card">' + head + '<div class="empty-text">' + t.noRecord + '</div></section>'
-  const firsts = played.filter((match) => match.mine.rank === 1).length
-  const spent = played.reduce((sum, match) => sum + match.mine.tokens, 0)
-  const cost = matches.reduce((sum, match) => sum + rankSplit(match.usage?.families).reduce((total, part) => total + part.cost, 0), 0)
-  const figure = (label, value) => '<div><small>' + label + '</small><span class="num">' + value + '</span></div>'
-  return '<section class="card">' + head + '<div class="sum-figures">' + figure(t.tokens, tokens(spent)) + figure(t.cost, money(cost)) +
-    figure(t.firstsTitle, count(firsts)) + '</div></section>'
-}
-
-/** The three people the user is most evenly matched with, comparing daily tokens on days both ranked. */
-function rivalsCard(days, key) {
-  const me = state.overview.account.login
-  const records = new Map()
-  for (const board of days) {
-    const mine = board.mine
-    if (!mine?.rank) continue
-    for (const entry of board.entries) {
-      if (entry.login === me) continue
-      const record = records.get(entry.login) ?? { entry, wins: 0, losses: 0 }
-      if (mine.tokens > entry.tokens) record.wins++
-      else record.losses++
-      record.entry = entry
-      records.set(entry.login, record)
-    }
-  }
-  const rivals = [...records.values()]
-    .filter((record) => record.wins + record.losses >= 3)
-    .sort((a, b) => Math.abs(a.wins - a.losses) - Math.abs(b.wins - b.losses) || b.wins + b.losses - (a.wins + a.losses))
-    .slice(0, 3)
-  const rows = rivals.map(({ entry, wins, losses }) => {
-    const rate = wins / (wins + losses)
-    return '<div class="rival">' + avatar(entry.login, 26, entry.avatarUrl) +
-      '<div class="who"><strong>' + esc(entry.login) + loginFlag(entry.country) + '</strong><small>' + tierLabel(tierFor(entry.login)) + '</small></div>' +
-      '<span class="record num">' + t.winLoss(wins, losses) + '</span><span class="rate num ' + (rate >= 0.5 ? 'good' : 'bad') + '">' + Math.round(rate * 100) + '%</span></div>'
+/** The last 30 days as one bar a day, split by AI maker; by cost, or by tokens while there is no price table. */
+function chartCard(overview) {
+  const days = overview.recent
+  const byCost = days.some((day) => Object.values(day.families).some((usage) => usage.cost > 0))
+  const measure = (usage) => (usage ? (byCost ? usage.cost : usage.tokens) : 0)
+  const sum = (day, field) => Object.values(day.families).reduce((total, usage) => total + usage[field], 0)
+  const peak = Math.max(1, ...days.map((day) => Object.values(day.families).reduce((total, usage) => total + measure(usage), 0)))
+  // The most used maker sits at the bottom of every bar, so the bars read alike.
+  const order = overview.mix.map((part) => part.family)
+  const bars = days.map((day) => {
+    const title = shortDay(day.day) + ' · ' + money(sum(day, 'cost')) + ' · ' + t.tokensUnit(tokens(sum(day, 'tokens')))
+    const segments = order.filter((family) => measure(day.families[family]) > 0)
+    if (segments.length === 0) return '<div class="bar empty" title="' + esc(title) + '"></div>'
+    return '<div class="bar" title="' + esc(title) + '">' + segments.map((family) =>
+      '<span style="height:' + (measure(day.families[family]) / peak) * 100 + '%;--c:' + familyColor(family) + '"></span>').join('') + '</div>'
   }).join('')
-  return '<section class="card"><h2>' + t.rivalsTitle + '<small>' + t.rivalsNote + '</small></h2>' +
-    (rows || '<div class="empty-text small">' + t.noRivals + '</div>') + '</section>'
+  // One maker needs no legend.
+  const legend = order.length > 1 ? '<span class="legend">' + order.map((family) => '<span>' + familyDot(family) + familyLabel(family) + '</span>').join('') + '</span>' : ''
+  return '<section class="card"><h2>' + t.last30 + legend + '</h2>' +
+    '<div class="chart-total"><span class="num">' + money(overview.last30.cost) + '</span><small>' +
+    t.last30Detail(tokens(overview.last30.tokens), count(overview.last30.commits)) + '</small></div>' +
+    '<div class="chart">' + bars + '</div>' +
+    '<div class="axis"><span>' + shortDay(days[0].day) + '</span><span>' + t.peak(byCost ? money(peak) : tokens(peak)) + '</span><span>' + t.todayAxis + '</span></div></section>'
 }
 
-/** The days grouped by week (Monday first), newest first. */
-function matchHistory(matches, label) {
-  const thisWeek = weekStartOf(todayUtc())
-  const weeks = []
-  for (const match of matches) {
-    const start = weekStartOf(match.day)
-    if (weeks.at(-1)?.start !== start) weeks.push({ start, matches: [] })
-    weeks.at(-1).matches.push(match)
-  }
-  return weeks.map((week) => {
-    let title = shortDay(week.start) + ' – ' + shortDay(shiftDay(week.start, 6))
-    if (week.start === thisWeek) title = t.thisWeek
-    else if (week.start === shiftDay(thisWeek, -7)) title = t.lastWeek
-    const played = week.matches.filter((match) => match.mine)
-    const firsts = played.filter((match) => match.mine.rank === 1).length
-    return '<div class="week"><div class="week-head"><strong>' + title + '</strong>' +
-      (played.length > 0 ? '<span class="num">' + t.weekSummary(played.length, firsts) + '</span>' : '') + '</div>' +
-      week.matches.map((match) => matchCard(match, label)).join('') + '</div>'
-  }).join('')
+/** Each AI maker's share of the last 30 days, for people who use more than one. */
+function mixCard(overview) {
+  if (overview.mix.length < 2) return ''
+  const total = Math.max(1, overview.mix.reduce((sum, part) => sum + part.tokens, 0))
+  const parts = overview.mix.map((part) => ({ ...part, share: part.tokens / total }))
+  const lines = parts.map((part) =>
+    '<div class="mix-line">' + familyDot(part.family) + '<span class="name">' + familyLabel(part.family) + '</span>' +
+    '<span class="tokens num">' + tokens(part.tokens) + '</span><span class="cost num">' + money(part.cost) + '</span>' +
+    '<span class="share num">' + Math.round(part.share * 100) + '%</span></div>').join('')
+  return '<section class="card"><h2>' + t.aiMix + '</h2>' + stackBar(parts, 'split big') + '<div class="mix">' + lines + '</div></section>'
 }
 
-/** One day: the rank in colour (blue for the top half), tokens, badges, the top four and the full board on demand. */
-function matchCard(match, label) {
-  const left = '<span class="when">' + esc(relativeDay(match.day)) + '</span>'
-  const date = '<span class="date">' + esc(dayWithWeekday(match.day)) + '</span>'
-  if (!match.mine) {
-    return '<article class="match idle"><div class="m-left"><span class="mode">' + t.rest + '</span>' + left + date + '</div>' +
-      '<p class="idle-text">' + t.restText + '</p></article>'
-  }
-  const { mine, board } = match
-  const account = state.overview.account
-  const mineEntry = { rank: mine.rank, login: account.login, country: null, avatarUrl: account.avatarUrl, tokens: mine.tokens, commits: mine.commits }
-  const firstFour = board.entries.slice(0, 4)
-  const top = firstFour.some((entry) => entry.login === account.login) ? firstFour : [...firstFour.slice(0, 3), mineEntry]
-  const players = top.map((entry) =>
-    '<li class="' + (entry.login === account.login ? 'self' : '') + '"><em>' + entry.rank + '</em>' + avatar(entry.login, 14, entry.avatarUrl) +
-    '<span>' + (entry.login === account.login ? t.you : esc(entry.login)) + '</span></li>').join('')
-  const families = rankSplit(match.usage?.families)
-  const cost = families.reduce((sum, part) => sum + part.cost, 0)
-  const model = match.usage?.model ? modelChip(match.usage.model, families[0]?.family) : '<span class="model-chip empty"></span>'
-  const badges = match.badges.map(([text, tone]) => '<span class="mbadge ' + tone + '">' + esc(text) + '</span>').join('')
-  const expanded = state.expanded.has(match.day)
-  let detail = ''
-  if (expanded) {
-    const shown = board.entries.slice(0, 10)
-    const rows = shown.some((entry) => entry.login === account.login) ? shown : [...shown, mineEntry]
-    const peak = Math.max(1, board.entries[0]?.tokens ?? mine.tokens)
-    detail = '<div class="m-detail"><table><thead><tr><th>' + t.colRank + '</th><th>' + t.colPlayer + '</th><th>' + t.tokens + '</th><th>' + t.commits + '</th></tr></thead><tbody>' +
-      rows.map((entry) =>
-        '<tr class="' + (entry.login === account.login ? 'self' : '') + '"><td>' + entry.rank + '</td><td><span class="who">' + avatar(entry.login, 18, entry.avatarUrl) +
-        '<span>' + esc(entry.login) + '</span></span></td><td><span class="bar" aria-hidden="true"><i style="width:' + (entry.tokens / peak) * 100 + '%"></i></span>' +
-        tokens(entry.tokens) + '</td><td>' + count(entry.commits) + '</td></tr>').join('') + '</tbody></table></div>'
-  }
-  return '<article class="match" title="' + esc(t.of(count(board.participants)) + ' ' + rankText(mine.rank)) + '">' +
-    '<div class="m-left"><span class="mode">' + esc(label) + '</span>' + left +
-    '<span class="place num">' + rankText(mine.rank) + '</span>' + date + '</div>' +
-    '<div class="m-main">' + model + '<div><div class="tokens num">' + tokens(mine.tokens) + '<small>' + t.tokens + '</small></div>' +
-    '<div class="sub">' + money(cost) + ' · ' + t.commitCount(count(mine.commits)) + '</div></div>' +
-    (badges ? '<div class="mbadges">' + badges + '</div>' : '') + '</div>' +
-    '<ol class="m-players">' + players + '</ol>' +
-    '<button class="m-toggle" data-action="expand" data-value="' + match.day + '" aria-expanded="' + expanded + '" aria-label="' + (expanded ? t.hideDay : t.showDay) + '">' + icon('down', 12) + '</button>' +
-    detail + '</article>'
-}
-
-/** The models used most over the last 30 days. */
+/** The models used most over the last 30 days, each with its share. */
 function modelsCard(overview) {
   const total = Math.max(1, overview.last30.tokens)
-  const rows = overview.topModels.map((model) =>
-    '<div class="model-row">' + modelChip(model.model, model.family) + '<div class="model-text"><strong>' + esc(model.model) + '</strong>' +
-    '<small class="num">' + Math.round((model.tokens / total) * 100) + '%</small></div>' +
-    '<div class="right"><span class="num">' + tokens(model.tokens) + '</span><small class="num">' + money(model.cost) + '</small></div></div>').join('')
+  const rows = overview.topModels.map((model) => {
+    const share = (model.tokens / total) * 100
+    return '<div class="model-row">' + modelChip(model.model, model.family) + '<div class="model-text"><strong>' + esc(model.model) + '</strong>' +
+      '<div class="meter"><span style="width:' + share + '%;background:' + familyColor(model.family) + '"></span></div></div>' +
+      '<div class="right"><span class="num">' + tokens(model.tokens) + '</span><small class="num">' + money(model.cost) + ' · ' + Math.round(share) + '%</small></div></div>'
+  }).join('')
   return '<section class="card"><h2>' + t.topModels + '</h2>' + (rows || '<div class="empty-text small">' + t.noUsage + '</div>') + '</section>'
 }
 
+/** How much the user uses and on what, then where they stand this month. */
 function recordTab(overview) {
-  if (!overview.account) return signInCard(overview) + tierCard(overview) + modelsCard(overview)
-  const key = recordKey()
-  const days = state.history[key]
-  const parts = [profileHeader(overview), recordModes(), tierCard(overview)]
-  if (state.historyError) parts.push(notice(t.boardFailed, state.historyError, 'error'))
-  if (days) {
-    const matches = matchesOf(days, overview)
-    parts.push(summaryCard(matches), rivalsCard(days, key), matchHistory(matches, key === 'all' ? t.globalLeague : currentLeague().name))
-  } else if (days === undefined) parts.push('<div class="empty-text">…</div>')
-  parts.push(modelsCard(overview))
-  return parts.join('')
+  const usage = figuresCard(overview) + chartCard(overview) + modelsCard(overview) + mixCard(overview)
+  if (!overview.account) return signInCard(overview) + usage + tierCard(overview)
+  const error = state.seasonError ? notice(t.boardFailed, state.seasonError, 'error') : ''
+  return profileHeader(overview) + usage + error + tierCard(overview)
 }
-
 
 // ---- Ranking ----
 
@@ -846,7 +730,7 @@ function connectionsCard(overview) {
 /** The user's own row as others see it on the worldwide board this month; dimmed while hidden. */
 function publicPreview(overview) {
   const account = overview.account
-  const mine = state.seasons.all?.mine
+  const mine = state.season?.mine
   const entry = {
     rank: mine?.rank ?? null,
     login: account.login,
@@ -948,7 +832,7 @@ function render() {
     return
   }
   wantedAvatars.clear()
-  const tabs = [['usage', t.tabRecord], ['ranking', t.tabRanking], ['settings', t.tabSettings]]
+  const tabs = [['usage', t.tabUsage], ['ranking', t.tabRanking], ['settings', t.tabSettings]]
   const body = { usage: recordTab, ranking: rankingTab, settings: settingsTab }[state.prefs.tab](overview)
   const errors = [overview.error, state.actionError].filter(Boolean).map((message) => notice(t.failed, message, 'error')).join('')
   // The record's profile has its own update button and status, so the footer would repeat them.
@@ -986,15 +870,12 @@ async function fetchAvatars() {
   render()
 }
 
-/** Starts loading what the shown tab needs and does not have: leagues, the day boards and season board, past tiers. */
+/** Starts loading what the shown tab needs and does not have: leagues, this month's worldwide board, past tiers. */
 function loadMissing() {
   if (!state.overview.account) return
   if (state.leagues === null && !loading.has('leagues')) void loadLeagues()
-  // The record needs its board's last days; tiers come from the worldwide board, so it is loaded whatever the tab shows.
-  const key = state.prefs.tab === 'usage' ? recordKey() : null
-  for (const needed of new Set(['all', key])) {
-    if (needed && !(needed in state.history) && !loading.has(needed)) void loadHistory(needed)
-  }
+  // Tiers come from the worldwide board, so it is loaded whatever the tab shows.
+  if (state.season === undefined && !loading.has('season')) void loadSeason()
   if (state.prefs.tab === 'usage' && state.pastMonths === null && !loading.has('months')) void loadPastMonths()
 }
 
@@ -1009,30 +890,18 @@ async function loadLeagues() {
   }
 }
 
-/** The last HISTORY_DAYS day boards and this month's board of the worldwide board or a league. */
-async function loadHistory(key) {
-  loading.add(key)
-  const season = { period: 'month', family: 'all', metric: 'tokens' }
-  const history = { days: HISTORY_DAYS }
-  // Orca refuses a request with an undefined field, so a league is only named when there is one.
-  if (key !== 'all') {
-    season.league = Number(key.slice('league:'.length))
-    history.league = season.league
-  }
+/** This month's worldwide board, for the tiers. */
+async function loadSeason() {
+  loading.add('season')
   try {
-    const [days, board] = await Promise.all([
-      orca.plugin.request('history.get', history),
-      orca.plugin.request('board.get', season)
-    ])
-    state.history[key] = days
-    state.seasons[key] = board
-    state.historyError = null
+    state.season = await orca.plugin.request('board.get', { period: 'month', family: 'all', metric: 'tokens' })
+    state.seasonError = null
   } catch (failure) {
     // Null keeps it from being asked again on every redraw; a refresh or new upload clears it.
-    state.history[key] = null
-    state.historyError = failureText(failure)
+    state.season = null
+    state.seasonError = failureText(failure)
   }
-  loading.delete(key)
+  loading.delete('season')
   render()
 }
 
@@ -1049,11 +918,10 @@ async function loadPastMonths() {
   render()
 }
 
-/** Today's boards change with every upload; the worker keeps older days, so loading again is cheap. */
+/** This month's board changes with every upload, so it is asked for again. */
 function forgetRecords() {
-  state.history = {}
-  state.seasons = {}
-  state.historyError = null
+  state.season = undefined
+  state.seasonError = null
 }
 
 /** Crops the middle square of an image file or loaded image to AVATAR_SIZE pixels and encodes it as WebP. */
@@ -1264,12 +1132,6 @@ const ACTIONS = {
     state.prefs.theme = value
     applyTheme()
     choose({})
-  },
-  'record-scope': (value) => choose({ record: value }),
-  expand: (day) => {
-    if (state.expanded.has(day)) state.expanded.delete(day)
-    else state.expanded.add(day)
-    render()
   },
   period: (value) => chooseBoard({ period: value }),
   metric: (value) => chooseBoard({ metric: value }),

@@ -19,7 +19,7 @@ const ORCA_CLIS = ['orca', '/usr/local/bin/orca', '/Applications/Orca.app/Conten
 /** The plugin's key from a catalog or a Git URL install, then from a local folder. */
 const PLUGIN_KEYS = ['quddlr9015.ai-token-ranking', 'local.ai-token-ranking']
 /** This plugin's version; keep it equal to "version" in orca-plugin.json, which a release changes. */
-const PLUGIN_VERSION = '1.10.1'
+const PLUGIN_VERSION = '1.11.0'
 
 /** -1, 0 or 1 as version a ("x.y.z") is older than, the same as or newer than b. */
 function compareVersions(a: string, b: string): number {
@@ -216,8 +216,6 @@ export default function activate(orca: OrcaWorkerApi): void {
   let alerts = true
   let text: WorkerText = WORKER_TEXT[matchLanguage(Intl.DateTimeFormat().resolvedOptions().locale)]!
   const avatarCache = new Map<string, string>()
-  /** Day boards that no longer change, by account, league (or "all") and day. */
-  const dayBoardCache = new Map<string, Board>()
   let uploadedAt: number | null = null
   let deviceFlow: DeviceFlow | null = null
   let signInProviders: SignInProvider[] = ['github']
@@ -370,8 +368,7 @@ export default function activate(orca: OrcaWorkerApi): void {
 
     for (const [day, data] of Object.entries(scanResult?.days ?? {})) {
       const totals: Totals = { tokens: 0, cost: 0, commits: data.commits.length }
-      const usage: DayUsage = { day, families: {}, model: null }
-      const dayModels = new Map<string, number>()
+      const usage: DayUsage = { day, families: {} }
       for (const row of data.usage) {
         const tokens = totalTokens(row)
         const cost = pricing ? costMicros(pricing, row, day) / 1e6 : 0
@@ -382,7 +379,6 @@ export default function activate(orca: OrcaWorkerApi): void {
         const split = (usage.families[family] ??= { tokens: 0, cost: 0 })
         split.tokens += tokens
         split.cost += cost
-        dayModels.set(model, (dayModels.get(model) ?? 0) + tokens)
         if (day >= since30) {
           const share = (mix[family] ??= { tokens: 0, cost: 0 })
           share.tokens += tokens
@@ -393,7 +389,6 @@ export default function activate(orca: OrcaWorkerApi): void {
           models.set(model, known)
         }
       }
-      usage.model = [...dayModels].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null
       perDay.set(day, usage)
       const ranges = [[today, day === todayDay], [week, day >= thisWeek], [month, day.startsWith(thisMonth)], [last30, day >= since30]] as const
       for (const [range, inRange] of ranges) {
@@ -415,7 +410,7 @@ export default function activate(orca: OrcaWorkerApi): void {
       last30,
       recent: Array.from({ length: 30 }, (_, index) => {
         const day = utcDay(now - (29 - index) * DAY_MS)
-        return perDay.get(day) ?? { day, families: {}, model: null }
+        return perDay.get(day) ?? { day, families: {} }
       }),
       topModels: [...models.values()].sort((a, b) => b.tokens - a.tokens).slice(0, 5),
       mix: Object.entries(mix)
@@ -649,26 +644,6 @@ export default function activate(orca: OrcaWorkerApi): void {
   }
 
   orca.panels.handle('board.get', (query: BoardQuery) => fetchBoard(query))
-
-  orca.panels.handle('history.get', async ({ days, league }: { days: number; league?: number }) => {
-    const now = Date.now()
-    const yesterday = utcDay(now - DAY_MS)
-    const dates = Array.from({ length: days }, (_, index) => utcDay(now - (days - 1 - index) * DAY_MS))
-    const boards: Board[] = []
-    // Four days at a time, so a first look does not send every request at once.
-    for (let start = 0; start < dates.length; start += 4) {
-      const batch = dates.slice(start, start + 4).map(async (date) => {
-        const key = (account?.login ?? '') + '|' + (league ?? 'all') + '|' + date
-        const known = dayBoardCache.get(key)
-        if (known) return known
-        const board = await fetchBoard({ period: 'day', family: 'all', metric: 'tokens', date, league })
-        if (date < yesterday) dayBoardCache.set(key, board)
-        return board
-      })
-      boards.push(...(await Promise.all(batch)))
-    }
-    return boards
-  })
 
   orca.panels.handle('leagues.get', async () => {
     const reply = await request<{ leagues: ServerLeague[] }>('GET', '/v1/leagues', { token: await signedIn() })
