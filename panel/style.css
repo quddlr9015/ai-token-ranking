@@ -267,17 +267,30 @@ footer .status { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsi
   flex: none; display: inline-flex; align-items: center; justify-content: center; border-radius: 24%;
   color: #fff; font-weight: 700; text-transform: uppercase;
 }
-.podium { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 12px 12px 0; }
-.pod { position: relative; padding: 12px 8px 10px; border-radius: 12px; background: var(--card); border: 1px solid var(--border); text-align: center; overflow: hidden; min-width: 0; }
-.pod.first { background: linear-gradient(180deg, rgb(239 185 75 / 0.14), var(--card) 70%); border-color: rgb(239 185 75 / 0.35); }
-.pod.self { box-shadow: inset 0 0 0 1px var(--accent); }
-.pod .pos { position: absolute; inset: 7px auto auto 9px; font-size: 16px; font-weight: 800; line-height: 1; color: var(--muted-fg); }
-.pod.first .pos { color: var(--gold); }
-.pod .emblem, .emblem-space { display: block; margin: 0 auto; width: 46px; height: 46px; }
-.pod .face { margin: -12px auto 0; width: 30px; height: 30px; position: relative; }
-.pod .face .avatar { box-shadow: 0 0 0 2px var(--card); }
-.pod strong { display: block; margin-top: 6px; font-size: 12px; font-weight: 750; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.podium { display: grid; grid-template-columns: 1.15fr 1fr 1fr; gap: 8px; margin: 12px 12px 0; align-items: end; }
+.pod {
+  position: relative; padding: 12px 6px 10px; border-radius: 14px; background: var(--card); border: 1px solid var(--border);
+  text-align: center; overflow: hidden; min-width: 0; --medal: var(--muted-fg);
+}
+.pod.second { --medal: var(--tier-silver); background: linear-gradient(180deg, color-mix(in srgb, var(--tier-silver) 12%, transparent), var(--card) 65%); }
+.pod.third { --medal: var(--tier-bronze); background: linear-gradient(180deg, color-mix(in srgb, var(--tier-bronze) 12%, transparent), var(--card) 65%); }
+/* First place stands taller, in gold, with a glow behind its emblem. */
+.pod.first {
+  --medal: var(--gold); padding-top: 22px; border: 1.5px solid color-mix(in srgb, var(--gold) 70%, transparent);
+  background: radial-gradient(90% 60% at 50% 18%, color-mix(in srgb, var(--gold) 32%, transparent), transparent 70%), linear-gradient(180deg, color-mix(in srgb, var(--gold) 16%, var(--card)), var(--card) 75%);
+  box-shadow: 0 10px 28px -12px color-mix(in srgb, var(--gold) 70%, transparent);
+}
+.pod.self { outline: 1.5px solid var(--accent); outline-offset: -1.5px; }
+.pod .pos { position: absolute; inset: 8px auto auto 10px; font-size: 18px; font-weight: 800; line-height: 1; color: var(--medal); }
+.pod.first .pos { font-size: 22px; }
+.pod .emblem, .emblem-space { display: block; margin: 0 auto; width: 64px; height: 64px; }
+.pod.first .emblem, .pod.first .emblem-space { width: 80px; height: 80px; filter: drop-shadow(0 6px 14px color-mix(in srgb, var(--gold) 45%, transparent)); }
+.pod .face { margin: -14px auto 0; width: 38px; height: 38px; position: relative; }
+.pod.first .face { width: 44px; height: 44px; }
+.pod .face .avatar { box-shadow: 0 0 0 2px var(--card), 0 0 0 3.5px var(--medal); }
+.pod strong { display: block; margin-top: 8px; font-size: 12px; font-weight: 750; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pod .amount { display: block; font-size: 18px; font-weight: 800; margin-top: 2px; }
+.pod.first .amount { font-size: 21px; color: var(--gold); }
 .pod small { font-size: 10.5px; }
 
 .rank-table { margin-top: 12px; border-top: 1px solid var(--border); }
@@ -328,7 +341,8 @@ footer .status { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsi
 
 /* Board filters: which AI and which country, side by side. */
 .filters { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.filters .select { width: 100%; min-width: 0; height: 30px; text-overflow: ellipsis; }
+.filters .dropdown { min-width: 0; }
+.filters .select { width: 100%; min-width: 0; height: 30px; }
 .select:disabled { opacity: 0.5; cursor: default; }
 .detail-card > .button { align-self: flex-start; }
 .map-legend .key { display: inline-flex; align-items: center; margin-right: 6px; }
@@ -447,7 +461,8 @@ img.avatar { object-fit: cover; background: var(--card); }
 /* Leagues */
 .league-head { display: flex; flex-direction: column; gap: 6px; padding: 0 2px; }
 .league-pick { display: flex; align-items: center; gap: 2px; }
-.league-pick .select, .league-pick .input { flex: 1; min-width: 0; margin-right: 4px; }
+.league-pick .dropdown, .league-pick .input { flex: 1; min-width: 0; margin-right: 4px; }
+.league-pick .select { width: 100%; }
 .picker-divider { border-top: 1px solid var(--edge); }
 .danger-row { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
 .avatar-templates button {
@@ -477,6 +492,26 @@ img.avatar { object-fit: cover; background: var(--card); }
   flex: none; font: inherit; font-size: 12.5px; color: var(--fg); background: var(--card); border: 1px solid var(--border);
   border-radius: 7px; padding: 5px 8px; cursor: pointer;
 }
+.select { display: flex; align-items: center; justify-content: space-between; gap: 6px; text-align: left; font-weight: 600; }
+.select svg { flex: none; color: var(--muted-fg); transition: transform 0.15s ease; }
+.select:hover { border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); }
+.select[aria-expanded="true"] { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.select[aria-expanded="true"] svg { transform: rotate(180deg); }
+.dropdown { position: relative; }
+.dropdown-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dropdown-menu {
+  position: absolute; top: calc(100% + 4px); left: 0; z-index: 20; min-width: 100%; max-height: 260px; overflow: auto;
+  display: flex; flex-direction: column; padding: 4px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow);
+}
+/* The language menu sits at the bottom of Settings, so it opens upward. */
+.setting .dropdown-menu { left: auto; right: 0; top: auto; bottom: calc(100% + 4px); }
+.dropdown-menu button {
+  display: flex; align-items: center; gap: 6px; width: 100%; padding: 6px 10px 6px 6px; border: 0; border-radius: 7px; background: none;
+  color: var(--fg-2); font: inherit; font-size: 12.5px; text-align: left; white-space: nowrap; cursor: pointer;
+}
+.dropdown-menu button:hover { background: var(--tint); color: var(--fg); }
+.dropdown-menu button[aria-selected="true"] { color: var(--accent-text); font-weight: 700; background: var(--accent-soft); }
+.dropdown-check { width: 14px; flex: none; display: inline-flex; }
 .setting { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
 .setting + .setting { padding-top: 12px; border-top: 1px solid var(--edge); }
 .setting .text { min-width: 0; }

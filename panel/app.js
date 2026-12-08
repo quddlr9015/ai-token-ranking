@@ -73,6 +73,8 @@ const state = {
   editingLogin: false,
   /** The login of the person whose card is open over the ranking, or null. */
   player: null,
+  /** The name of the dropdown whose menu is open, or null. */
+  openDropdown: null,
   actionError: null,
   /** In the desktop app: the downloaded update, { version, required }, or null. */
   appUpdate: null
@@ -162,11 +164,17 @@ function avatar(login, size, url = null) {
   return '<span class="avatar" style="' + style + ';font-size:' + Math.round(size * 0.42) + 'px;background:' + color + '">' + esc(Array.from(login)[0] ?? '') + '</span>'
 }
 
-/** A dropdown whose choice goes to the change handler under `name`; options are [value, label] pairs. */
+/** A button showing the current choice and, while open, its menu; a pick goes to pickOption under `name`. Options are [value, label] pairs. */
 function dropdown(name, label, options, selected) {
-  return '<select class="select" data-change="' + name + '" aria-label="' + esc(label) + '">' + options.map(([value, text]) =>
-    '<option value="' + esc(value) + '"' + (value === selected ? ' selected' : '') + '>' + esc(text) + '</option>'
-  ).join('') + '</select>'
+  const open = state.openDropdown === name
+  const current = options.find(([value]) => value === selected) ?? options[0]
+  const menu = open
+    ? '<div class="dropdown-menu" role="listbox" aria-label="' + esc(label) + '">' + options.map(([value, text]) =>
+      '<button type="button" role="option" aria-selected="' + (value === selected) + '" data-action="dropdown-pick" data-value="' + esc(name + ':' + value) + '">' +
+      '<span class="dropdown-check">' + (value === selected ? icon('check', 13) : '') + '</span>' + esc(text) + '</button>').join('') + '</div>'
+    : ''
+  return '<div class="dropdown"><button type="button" class="select" data-action="dropdown" data-value="' + name + '" aria-haspopup="listbox" aria-expanded="' + open + '" aria-label="' + esc(label) + '">' +
+    '<span class="dropdown-text">' + esc(current[1]) + '</span>' + icon('down', 14) + '</button>' + menu + '</div>'
 }
 
 /** Options are [value, label] pairs; a third item set to true disables that option alone. */
@@ -425,8 +433,8 @@ function podium(entries, me) {
   return '<div class="podium">' + [0, 1, 2].map((index) => {
     const entry = entries[index]
     const tier = tierFor(entry.login)
-    return '<div class="pod' + (index === 0 ? ' first' : '') + (entry.login === me ? ' self' : '') + '"' + playerAction(entry) + '><span class="pos num">' + entry.rank + '</span>' +
-      (tier === null ? '<span class="emblem-space"></span>' : emblem(tier, 46)) + '<div class="face">' + avatar(entry.login, 30, entry.avatarUrl) + '</div>' +
+    return '<div class="pod ' + ['first', 'second', 'third'][index] + (entry.login === me ? ' self' : '') + '"' + playerAction(entry) + '><span class="pos num">' + entry.rank + '</span>' +
+      (tier === null ? '<span class="emblem-space"></span>' : emblem(tier, 72)) + '<div class="face">' + avatar(entry.login, index === 0 ? 44 : 38, entry.avatarUrl) + '</div>' +
       '<strong>' + esc(entry.login) + loginFlag(entry.country) + '</strong><span class="amount num">' + tokens(entry.tokens) + '</span>' +
       (tier === null ? '' : '<small style="color:' + tierColor(tier) + '">' + tierName(tier) + '</small>') + '</div>'
   }).join('') + '</div>'
@@ -1235,6 +1243,15 @@ const ACTIONS = {
   'toggle-flag': () => run('account.set', { showFlag: !state.overview.account.showFlag }),
   'avatar-choice': (value) => run('avatar.set', { choice: value }),
   'avatar-picker': () => { state.avatarPicker = true; render() },
+  dropdown: (name) => {
+    state.openDropdown = state.openDropdown === name ? null : name
+    render()
+  },
+  'dropdown-pick': (picked) => {
+    const colon = picked.indexOf(':')
+    state.openDropdown = null
+    pickOption(picked.slice(0, colon), picked.slice(colon + 1))
+  },
   player: (login) => {
     // Settings shows your own row as a preview, which opens nothing.
     if (state.prefs.tab !== 'ranking') return
@@ -1278,26 +1295,33 @@ document.addEventListener('click', (event) => {
   // A click on the dimmed area around a window closes it.
   if (event.target.classList.contains('picker-backdrop')) return ACTIONS['overlay-close']()
   const target = event.target.closest('[data-action]')
+  // A click anywhere outside an open menu closes it, and still does what it was aimed at.
+  if (state.openDropdown && !event.target.closest('.dropdown')) {
+    state.openDropdown = null
+    if (!target) return render()
+  }
   if (!target || target.disabled) return
   void ACTIONS[target.dataset.action]?.(target.dataset.value)
 })
 
-document.addEventListener('change', (event) => {
-  const target = event.target
-  if (target.dataset.change === 'language') {
-    state.prefs.language = target.value
+/** What a dropdown's choice changes. */
+function pickOption(name, value) {
+  if (name === 'language') {
+    state.prefs.language = value
     applyLanguage()
     choose({})
   }
-  if (target.dataset.change === 'avatar-file') {
-    state.avatarPicker = false
-    void uploadAvatar(target.files[0])
-  }
-  if (target.dataset.change === 'family' || target.dataset.change === 'country') chooseBoard({ [target.dataset.change]: target.value })
-  if (target.dataset.change === 'league') {
+  if (name === 'family' || name === 'country') chooseBoard({ [name]: value })
+  if (name === 'league') {
     state.confirmingLeave = false
-    chooseBoard({ league: Number(target.value) })
+    chooseBoard({ league: Number(value) })
   }
+}
+
+document.addEventListener('change', (event) => {
+  if (event.target.dataset.change !== 'avatar-file') return
+  state.avatarPicker = false
+  void uploadAvatar(event.target.files[0])
 })
 
 document.addEventListener('input', (event) => {
@@ -1331,6 +1355,10 @@ document.addEventListener('submit', (event) => {
 })
 
 document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && state.openDropdown) {
+    state.openDropdown = null
+    return render()
+  }
   if (event.key === 'Escape' && state.editingLogin) return ACTIONS['login-cancel']()
   if (event.key === 'Escape' && (state.avatarPicker || state.accountPanel || state.leagueDialog || state.player)) ACTIONS['overlay-close']()
   // Rows and podium places open a card with Enter or Space too.
