@@ -2,7 +2,7 @@
 // Qwen Code and Aside) and git history, and totals them per UTC day. Claude Code and Codex follow the herdr
 // mod's counting rules, so both report one set of numbers for them.
 import { execFile, spawn } from 'node:child_process'
-import { randomBytes } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { createReadStream } from 'node:fs'
 import { mkdir, open, readdir, readFile, rename, stat, writeFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
@@ -38,7 +38,7 @@ type Ledger = {
   files: Record<string, number>
   /** Where each Codex log was when last read: its session, model and last usage line, for picking up after it. */
   codexStates?: Record<string, [string, string, string]>
-  /** Working directories already resolved to repositories. */
+  /** Left empty: ledgers from before kept every working folder seen, which grew to tens of megabytes. */
   cwds: string[]
   /** Shared git directories of those repositories. */
   repos: string[]
@@ -145,9 +145,15 @@ function readCodexLine(ledger: Ledger, line: string, state: CodexFileState, cwds
   const runningKey = [running.input_tokens, running.cached_input_tokens, running.output_tokens, running.reasoning_output_tokens, running.total_tokens]
     .map((value) => value ?? 0)
     .join(',')
-  const key = ['x', state.session, state.model, request, runningKey].join('|')
+  const key = codexKey(['x', state.session, state.model, request, runningKey].join('|'))
   addRow(ledger, key, day, 'codex', state.model || 'codex', input, [uncached, cached, written, 0, last.output_tokens ?? 0])
 }
+
+/**
+ * A Codex request's key, shortened: in full it runs past a hundred characters, and a ledger holds hundreds of
+ * thousands. The full key (`x|session|model|request|running`) is hashed, so equal keys stay equal.
+ */
+const codexKey = (full: string) => 'x#' + createHash('sha256').update(full).digest('base64url').slice(0, 22)
 
 /** ripgrep prints only the lines that can hold usage, which is far faster than reading every line in Node. */
 function findRipgrep(): string | null {
@@ -496,7 +502,6 @@ async function seedFromHerdr(): Promise<Ledger> {
     const [, size, path] = line.split('\t')
     if (path) ledger.files[path] = Number(size)
   }
-  ledger.cwds = (await read('cwds.txt')).split('\n').filter(Boolean)
   ledger.repos = (await read('repos.txt')).split('\n').filter(Boolean)
   return ledger
 }
@@ -506,9 +511,23 @@ async function loadLedger(): Promise<Ledger> {
     const ledger = JSON.parse(await readFile(join(STATE_DIR, 'ledger.json'), 'utf8')) as Ledger
     // Ledgers written before databases were read have no `sources`.
     ledger.sources ??= {}
+    shortenCodexKeys(ledger)
     return ledger
   } catch {
-    return seedFromHerdr()
+    const ledger = await seedFromHerdr()
+    shortenCodexKeys(ledger)
+    return ledger
+  }
+}
+
+/** Older ledgers, and the herdr mod's, keep Codex keys in full; they become the short ones, so a request read again is still counted once. */
+function shortenCodexKeys(ledger: Ledger): void {
+  for (const [key, row] of Object.entries(ledger.rows)) {
+    if (!key.startsWith('x|')) continue
+    delete ledger.rows[key]
+    const short = codexKey(key)
+    const known = ledger.rows[short]
+    if (!known || known[9] < row[9]) ledger.rows[short] = row
   }
 }
 
@@ -599,7 +618,6 @@ async function scanOnce(): Promise<ScanResult> {
 
   // Oldest path first, so an original session is recorded before a later file that replays it.
   const changed = [...listed.entries()].filter(([path, file]) => ledger.files[path] !== file.size).sort(([a], [b]) => a.localeCompare(b))
-  const resolvedCwds = new Set(ledger.cwds)
   const cwds = new Set<string>()
   const ripgrep = findRipgrep()
   const deadline = Date.now() + SCAN_BUDGET_MS
@@ -624,15 +642,22 @@ async function scanOnce(): Promise<ScanResult> {
   }
   await Promise.all(Array.from({ length: PARALLEL_FILES }, readNext))
   await readOpenCode(ledger, modifiedAfter, cwds).catch(() => undefined)
-  const newCwds = [...cwds].filter((folder) => !resolvedCwds.has(folder))
-  ledger.repos = [...new Set([...ledger.repos, ...(await gitDirsOf(newCwds))])].sort()
-  ledger.cwds = [...resolvedCwds, ...newCwds]
+  // The folders worked in since the last scan, which now reads only new lines, are few, and finding their repositories is quick.
+  ledger.repos = [...new Set([...ledger.repos, ...(await gitDirsOf([...cwds]))])].sort()
+  ledger.cwds = []
 
   // Forget logs that left the window and rows older than the retention.
   // Only after a complete pass: an interrupted one still needs the unread files listed.
   const pendingFiles = changed.length - finished
   if (pendingFiles === 0) for (const path of Object.keys(ledger.files)) if (!listed.has(path)) delete ledger.files[path]
   if (pendingFiles === 0) for (const path of Object.keys(ledger.codexStates ?? {})) if (!listed.has(path)) delete ledger.codexStates![path]
+  // Codex files sit in a folder for the day their session started; older sessions rarely grow, and one that does is
+  // read whole again, so only the last week's are kept ready to pick up.
+  const stateSince = utcDay(now - 7 * DAY_MS)
+  for (const path of Object.keys(ledger.codexStates ?? {})) {
+    const started = /\/(\d{4})\/(\d{2})\/(\d{2})\//.exec(path)?.slice(1, 4).join('-')
+    if (!started || started < stateSince) delete ledger.codexStates![path]
+  }
   const keepDay = utcDay(now - KEEP_DAYS * DAY_MS)
   for (const [key, row] of Object.entries(ledger.rows)) if (row[0] < keepDay) delete ledger.rows[key]
 
