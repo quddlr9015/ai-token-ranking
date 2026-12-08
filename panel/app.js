@@ -69,8 +69,6 @@ const state = {
   /** The username being typed in Settings, kept across redraws; null shows the account's. */
   loginDraft: null,
   loginError: null,
-  /** True while the name on the Usage tab's profile is being changed in place. */
-  editingLogin: false,
   /** The login of the person whose card is open over the ranking, or null. */
   player: null,
   /** The name of the dropdown whose menu is open, or null. */
@@ -240,20 +238,15 @@ function profileHeader(overview) {
     const past = tierOf(month.rank, month.participants)
     return '<span class="season">' + emblem(past, 16) + esc(monthShort(month.season + '-01')) + ' ' + tierName(past) + '</span>'
   }).join('')
-  const busy = overview.scanning
   const standing = seasonStanding()
-  // The picture opens the profile picture window; an image dropped on it is uploaded. The pencil by the name turns it into a field.
-  const name = state.editingLogin ? loginForm(account) : '<div class="p-name">' + esc(account.login) + ownFlag +
-    '<button class="icon-button p-edit" data-action="login-edit" aria-label="' + esc(t.editLogin) + '" title="' + esc(t.editLogin) + '">' + icon('pencil', 13) + '</button>' +
+  // The picture and the gear both open the account window, where the picture and the name are changed; an image dropped on the picture is uploaded.
+  const name = '<div class="p-name">' + esc(account.login) + ownFlag +
     '<button class="icon-button p-account" data-action="account-panel" aria-label="' + esc(t.accountSettings) + '" title="' + esc(t.accountSettings) + '">' + icon('settings', 15) + '</button></div>'
   return '<section class="profile">' + emblem(tierFor(account.login), 120, 'ghost') +
-    '<div class="p-row"><button class="avatar-edit avatar-drop" data-action="avatar-picker" title="' + esc(t.avatarTitle + ' · ' + t.avatarDrop) + '" aria-label="' + esc(t.avatarTitle) + '">' +
-    avatar(account.login, 52, account.avatarUrl) + '<span class="avatar-edit-badge">' + icon('pencil', 11) + '</span></button>' +
+    '<div class="p-row"><button class="avatar-edit avatar-drop" data-action="account-panel" title="' + esc(t.accountSettings) + '" aria-label="' + esc(t.accountSettings) + '">' +
+    avatar(account.login, 52, account.avatarUrl) + '</button>' +
     '<div class="p-text">' + name + standing.line +
-    (seasons ? '<div class="seasons">' + seasons + '</div>' : '') +
-    (state.editingLogin ? '' : '<div class="update-row"><button class="update" data-action="refresh"' + (busy ? ' disabled aria-busy="true"' : '') + '>' +
-    icon('refresh', 13) + (busy ? t.updating : t.updateRecord) + '</button>' +
-    '<span class="updated">' + esc(statusText(overview)) + '</span></div>') + '</div></div>' + standing.progress + '</section>'
+    (seasons ? '<div class="seasons">' + seasons + '</div>' : '') + '</div></div>' + standing.progress + '</section>'
 }
 
 /**
@@ -695,23 +688,25 @@ function applyTheme() {
   else document.documentElement.dataset.theme = state.prefs.theme
 }
 
-/** The username field that takes the name's place on the profile: Enter or Save keeps it, Escape or Cancel puts the name back. */
+/** The username field in the account window. */
 function loginForm(account) {
   const draft = state.loginDraft ?? account.login
   return '<form class="login-form' + (account.loginSource === 'generated' ? ' needed' : '') + '" data-form="login">' +
-    '<input id="login-input" class="input" name="login" value="' + esc(draft) + '" maxlength="39" autocomplete="off" spellcheck="false" data-input="login" aria-label="' + esc(t.loginTitle) + '">' +
-    '<div class="small ' + (state.loginError ? 'error-text' : 'muted') + '" data-login-hint>' + esc(state.loginError ?? t.loginHint) + '</div>' +
-    '<div class="line"><button class="button primary" type="submit"' + (draft === account.login ? ' disabled' : '') + '>' + t.save + '</button>' +
-    '<button class="button" type="button" data-action="login-cancel">' + t.cancel + '</button></div></form>'
+    '<label class="title" for="login-input">' + t.loginTitle + '</label>' +
+    '<div class="line"><input id="login-input" class="input" name="login" value="' + esc(draft) + '" maxlength="39" autocomplete="off" spellcheck="false" data-input="login">' +
+    '<button class="button primary" type="submit"' + (draft === account.login ? ' disabled' : '') + '>' + t.save + '</button></div>' +
+    '<div class="small ' + (state.loginError ? 'error-text' : 'muted') + '" data-login-hint>' + esc(state.loginError ?? t.loginHint) + '</div></form>'
 }
 
-/** The account's picture, name and last upload at the top of the account window. */
+/** The top of the account window: the picture, which opens the picture window, the last upload, and the username field. */
 function profileCard(overview) {
   const account = overview.account
   return '<section class="stack"><div class="account">' +
-    avatar(account.login, 56, account.avatarUrl) +
+    '<button class="avatar-edit avatar-drop" data-action="avatar-picker" title="' + esc(t.avatarTitle + ' · ' + t.avatarDrop) + '" aria-label="' + esc(t.avatarTitle) + '">' +
+    avatar(account.login, 56, account.avatarUrl) + '<span class="avatar-edit-badge">' + icon('pencil', 11) + '</span></button>' +
     '<div><div class="login">' + esc(account.login) + '</div>' +
-    '<div class="muted small">' + (overview.uploadedAt ? t.lastUpload(ago(overview.uploadedAt)) : t.notUploaded) + '</div></div></div></section>'
+    '<div class="muted small">' + (overview.uploadedAt ? t.lastUpload(ago(overview.uploadedAt)) : t.notUploaded) + '</div></div></div>' +
+    loginForm(account) + '</section>'
 }
 
 /** The ready-made pictures in a window over the panel; picking one or clicking outside closes it. */
@@ -883,7 +878,6 @@ function render() {
   const body = { usage: recordTab, ranking: rankingTab, settings: settingsTab }[state.prefs.tab](overview)
   const errors = [overview.error, state.actionError].filter(Boolean).map((message) => notice(t.failed, message, 'error')).join('')
   // The record's profile has its own update button and status, so the footer would repeat them.
-  const showFooter = !(state.prefs.tab === 'usage' && overview.account)
   // A redraw replaces every element; the field being typed in keeps its focus and caret.
   const focused = document.activeElement?.id ? document.activeElement : null
   const caret = focused && [focused.selectionStart, focused.selectionEnd]
@@ -894,7 +888,7 @@ function render() {
     '<nav class="tabs" role="tablist">' + tabs.map(([id, label]) =>
       '<button class="tab" role="tab" data-action="tab" data-value="' + id + '" aria-selected="' + (state.prefs.tab === id) + '">' + label + '</button>'
     ).join('') + '</nav></header>' +
-    '<main>' + updateBanner(overview) + errors + loginPrompt(overview) + body + '</main>' + (showFooter ? footer(overview) : '') + overlay()
+    '<main>' + updateBanner(overview) + errors + loginPrompt(overview) + body + '</main>' + footer(overview) + overlay()
   const refocus = focused && document.getElementById(focused.id)
   if (refocus) {
     refocus.focus()
@@ -1014,7 +1008,6 @@ async function saveLogin(login) {
     state.overview = await orca.plugin.request('login.set', { login })
     state.loginDraft = null
     state.loginError = null
-    state.editingLogin = false
   } catch (failure) {
     const reason = failureText(failure)
     state.loginError = { login_taken: t.loginTaken, bad_login: t.loginInvalid }[reason.match(/login_taken|bad_login/)?.[0]] ?? reason
@@ -1205,22 +1198,9 @@ const ACTIONS = {
     return run('identity.remove', { provider: value.slice(0, slash), subject: value.slice(slash + 1) })
   },
   'choose-login': () => {
-    state.editingLogin = true
+    state.accountPanel = true
     choose({ tab: 'usage' })
     document.getElementById('login-input')?.focus()
-  },
-  'login-edit': () => {
-    state.editingLogin = true
-    render()
-    const input = document.getElementById('login-input')
-    input?.focus()
-    input?.select()
-  },
-  'login-cancel': () => {
-    state.editingLogin = false
-    state.loginDraft = null
-    state.loginError = null
-    render()
   },
   'account-panel': () => { state.accountPanel = true; render() },
   'toggle-listed': () => run('account.set', { listed: !state.overview.account.listed }),
@@ -1346,7 +1326,6 @@ document.addEventListener('keydown', (event) => {
     state.openDropdown = null
     return render()
   }
-  if (event.key === 'Escape' && state.editingLogin) return ACTIONS['login-cancel']()
   if (event.key === 'Escape' && (state.avatarPicker || state.accountPanel || state.leagueDialog || state.player)) ACTIONS['overlay-close']()
   // Rows and podium places open a card with Enter or Space too.
   if ((event.key === 'Enter' || event.key === ' ') && event.target.dataset?.action === 'player') {

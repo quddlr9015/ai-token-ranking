@@ -85,7 +85,7 @@ html:lang(ko) body { word-break: keep-all; }
 .hidden { display: none !important; }
 
 #app { display: flex; flex-direction: column; min-height: 100vh; }
-main { flex: 1; padding: 12px 12px 16px; display: flex; flex-direction: column; gap: 10px; }
+main { flex: 1; padding: 12px 12px 8px; display: flex; flex-direction: column; gap: 8px; }
 main > section, .map-card, .detail-card, .notice {
   background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
 }
@@ -133,15 +133,6 @@ main > section.profile {
 .p-name { font-size: 18px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.2; overflow-wrap: anywhere; }
 .seasons { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px; }
 .season { display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px 2px 4px; border-radius: 5px; background: var(--tint); color: var(--fg-2); font-size: 11px; }
-.update-row { position: relative; display: flex; align-items: center; gap: 8px; margin-top: 6px; min-width: 0; }
-.update {
-  display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 10px; flex: none; font-size: 12px;
-  border: 0; border-radius: 7px; background: var(--accent); color: #fff; font-weight: 750; cursor: pointer;
-}
-.update:hover:not(:disabled) { background: var(--accent-hover); }
-.update:disabled { cursor: default; opacity: 0.85; }
-.update[aria-busy="true"] svg { animation: spin 0.8s linear infinite; }
-.updated { color: var(--muted-fg); font-size: 12px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Record: tier */
 .tier { display: grid; grid-template-columns: 44px 1fr auto; align-items: center; gap: 10px; }
@@ -172,7 +163,7 @@ main > section.profile {
 .standing .muted { overflow: hidden; text-overflow: ellipsis; }
 .profile .progress { position: relative; margin-top: 10px; }
 .profile .progress-track { background: var(--tint); }
-.chart { display: flex; align-items: flex-end; gap: 2px; height: 56px; }
+.chart { display: flex; align-items: flex-end; gap: 2px; height: 52px; }
 .bar { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column-reverse; gap: 1px; }
 /* Each maker's part lightens toward its top; the top part of a bar gets the rounded corners. */
 .bar > span { flex: none; background: linear-gradient(to top, var(--c), color-mix(in srgb, var(--c) 72%, #fff)); }
@@ -410,7 +401,7 @@ footer .status { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsi
 .account { display: flex; align-items: center; gap: 12px; }
 .account .login { font-weight: 700; font-size: 14px; }
 img.avatar { object-fit: cover; background: var(--card); }
-/* The profile picture on the Usage tab opens the picture window. */
+/* The profile picture opens the account window, and in it the picture window. */
 .avatar-edit { position: relative; flex: none; display: inline-flex; padding: 0; border: 0; border-radius: 14px; background: none; cursor: pointer; }
 .avatar-edit:hover .avatar { filter: brightness(1.08); }
 .avatar-edit-badge {
@@ -420,11 +411,7 @@ img.avatar { object-fit: cover; background: var(--card); }
 /* The account button beside the name opens the account window. */
 .p-name { display: flex; align-items: center; gap: 4px; }
 .p-account { width: 26px; height: 26px; color: var(--muted-fg); }
-.p-edit { width: 26px; height: 26px; color: var(--muted-fg); margin-left: 2px; }
-.profile .p-text:has(.login-form) { flex: 1; }
-.profile .login-form { position: relative; padding-top: 0; border-top: 0; }
-.profile .login-form .line { gap: 6px; }
-.profile .login-form .input { width: 100%; min-height: 38px; font-size: 15px; font-weight: 700; }
+.account-panel .login-form .input { flex: 1; min-width: 0; }
 .account-panel { gap: 14px; }
 .account-panel > .stack + .stack { padding-top: 14px; border-top: 1px solid var(--edge); }
 .picker-label { color: var(--fg-2); font-size: 12px; font-weight: 700; }
