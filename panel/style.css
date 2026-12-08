@@ -408,6 +408,11 @@ img.avatar { object-fit: cover; background: var(--card); }
 /* The account button beside the name opens the account window. */
 .p-name { display: flex; align-items: center; gap: 4px; }
 .p-account { width: 26px; height: 26px; color: var(--muted-fg); }
+.p-edit { width: 26px; height: 26px; color: var(--muted-fg); margin-left: 2px; }
+.profile .p-text:has(.login-form) { flex: 1; }
+.profile .login-form { position: relative; padding-top: 0; border-top: 0; }
+.profile .login-form .line { gap: 6px; }
+.profile .login-form .input { width: 100%; min-height: 38px; font-size: 15px; font-weight: 700; }
 .account-panel { gap: 14px; }
 .account-panel > .stack + .stack { padding-top: 14px; border-top: 1px solid var(--edge); }
 .picker-label { color: var(--fg-2); font-size: 12px; font-weight: 700; }

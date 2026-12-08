@@ -68,6 +68,8 @@ const state = {
   /** The username being typed in Settings, kept across redraws; null shows the account's. */
   loginDraft: null,
   loginError: null,
+  /** True while the name on the Usage tab's profile is being changed in place. */
+  editingLogin: false,
   actionError: null,
   /** In the desktop app: the downloaded update, { version, required }, or null. */
   appUpdate: null
@@ -234,12 +236,14 @@ function profileHeader(overview) {
     return '<span class="season">' + emblem(past, 16) + esc(monthShort(month.season + '-01')) + ' ' + tierName(past) + '</span>'
   }).join('')
   const busy = overview.scanning
-  // The picture opens the profile picture window; an image dropped on it is uploaded.
+  // The picture opens the profile picture window; an image dropped on it is uploaded. The pencil by the name turns it into a field.
+  const name = state.editingLogin ? loginForm(account) : '<div class="p-name">' + esc(account.login) + ownFlag +
+    '<button class="icon-button p-edit" data-action="login-edit" aria-label="' + esc(t.editLogin) + '" title="' + esc(t.editLogin) + '">' + icon('pencil', 13) + '</button>' +
+    '<button class="icon-button p-account" data-action="account-panel" aria-label="' + esc(t.accountSettings) + '" title="' + esc(t.accountSettings) + '">' + icon('settings', 15) + '</button></div>'
   return '<section class="profile">' + emblem(tierFor(account.login), 150, 'ghost') +
     '<div class="p-row"><button class="avatar-edit avatar-drop" data-action="avatar-picker" title="' + esc(t.avatarTitle + ' · ' + t.avatarDrop) + '" aria-label="' + esc(t.avatarTitle) + '">' +
     avatar(account.login, 64, account.avatarUrl) + '<span class="avatar-edit-badge">' + icon('pencil', 12) + '</span></button>' +
-    '<div class="p-text"><div class="p-name">' + esc(account.login) + ownFlag +
-    '<button class="icon-button p-account" data-action="account-panel" aria-label="' + esc(t.accountSettings) + '" title="' + esc(t.accountSettings) + '">' + icon('settings', 15) + '</button></div>' +
+    '<div class="p-text">' + name +
     (seasons ? '<div class="seasons">' + seasons + '</div>' : '') + '</div></div>' +
     '<div class="update-row"><button class="update" data-action="refresh"' + (busy ? ' disabled aria-busy="true"' : '') + '>' +
     icon('refresh', 13) + (busy ? t.updating : t.updateRecord) + '</button>' +
@@ -666,19 +670,23 @@ function applyTheme() {
   else document.documentElement.dataset.theme = state.prefs.theme
 }
 
-/** The account's last upload and the username others see, in the account window. */
+/** The username field that takes the name's place on the profile: Enter or Save keeps it, Escape or Cancel puts the name back. */
+function loginForm(account) {
+  const draft = state.loginDraft ?? account.login
+  return '<form class="login-form' + (account.loginSource === 'generated' ? ' needed' : '') + '" data-form="login">' +
+    '<input id="login-input" class="input" name="login" value="' + esc(draft) + '" maxlength="39" autocomplete="off" spellcheck="false" data-input="login" aria-label="' + esc(t.loginTitle) + '">' +
+    '<div class="small ' + (state.loginError ? 'error-text' : 'muted') + '" data-login-hint>' + esc(state.loginError ?? t.loginHint) + '</div>' +
+    '<div class="line"><button class="button primary" type="submit"' + (draft === account.login ? ' disabled' : '') + '>' + t.save + '</button>' +
+    '<button class="button" type="button" data-action="login-cancel">' + t.cancel + '</button></div></form>'
+}
+
+/** The account's picture, name and last upload at the top of the account window. */
 function profileCard(overview) {
   const account = overview.account
-  const draft = state.loginDraft ?? account.login
   return '<section class="stack"><div class="account">' +
     avatar(account.login, 56, account.avatarUrl) +
     '<div><div class="login">' + esc(account.login) + '</div>' +
-    '<div class="muted small">' + (overview.uploadedAt ? t.lastUpload(ago(overview.uploadedAt)) : t.notUploaded) + '</div></div></div>' +
-    '<form class="login-form' + (account.loginSource === 'generated' ? ' needed' : '') + '" data-form="login">' +
-    '<label class="title" for="login-input">' + t.loginTitle + '</label>' +
-    '<div class="line"><input id="login-input" class="input" name="login" value="' + esc(draft) + '" maxlength="39" autocomplete="off" spellcheck="false" data-input="login">' +
-    '<button class="button" type="submit"' + (draft === account.login ? ' disabled' : '') + '>' + t.save + '</button></div>' +
-    '<div class="small ' + (state.loginError ? 'error-text' : 'muted') + '" data-login-hint>' + esc(state.loginError ?? t.loginHint) + '</div></form></section>'
+    '<div class="muted small">' + (overview.uploadedAt ? t.lastUpload(ago(overview.uploadedAt)) : t.notUploaded) + '</div></div></div></section>'
 }
 
 /** The ready-made pictures in a window over the panel; picking one or clicking outside closes it. */
@@ -978,6 +986,7 @@ async function saveLogin(login) {
     state.overview = await orca.plugin.request('login.set', { login })
     state.loginDraft = null
     state.loginError = null
+    state.editingLogin = false
   } catch (failure) {
     const reason = failureText(failure)
     state.loginError = { login_taken: t.loginTaken, bad_login: t.loginInvalid }[reason.match(/login_taken|bad_login/)?.[0]] ?? reason
@@ -1170,9 +1179,22 @@ const ACTIONS = {
     return run('identity.remove', { provider: value.slice(0, slash), subject: value.slice(slash + 1) })
   },
   'choose-login': () => {
-    state.accountPanel = true
+    state.editingLogin = true
     choose({ tab: 'usage' })
     document.getElementById('login-input')?.focus()
+  },
+  'login-edit': () => {
+    state.editingLogin = true
+    render()
+    const input = document.getElementById('login-input')
+    input?.focus()
+    input?.select()
+  },
+  'login-cancel': () => {
+    state.editingLogin = false
+    state.loginDraft = null
+    state.loginError = null
+    render()
   },
   'account-panel': () => { state.accountPanel = true; render() },
   'toggle-listed': () => run('account.set', { listed: !state.overview.account.listed }),
@@ -1269,6 +1291,7 @@ document.addEventListener('submit', (event) => {
 })
 
 document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && state.editingLogin) return ACTIONS['login-cancel']()
   if (event.key === 'Escape' && (state.avatarPicker || state.accountPanel || state.leagueDialog)) ACTIONS['overlay-close']()
 })
 
