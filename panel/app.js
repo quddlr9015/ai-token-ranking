@@ -401,10 +401,12 @@ function meCard(overview, board) {
     gap = lines.map((line) => '<div class="gap num">' + line + '</div>').join('')
   }
   const place = mine && mine.rank
-    ? '<div class="big num">#' + mine.rank + '</div><div class="of">' + t.of(count(board.participants)) + '</div>'
+    ? '<div class="big num">#' + mine.rank + '</div><div class="of">' + t.of(count(board.participants)) + '</div><div class="jump">' + t.jumpToMe + ' ' + icon('down', 12) + '</div>'
     : '<div class="of">' + t.unranked + '</div>'
   const ownFlag = overview.account.showFlag && overview.account.shareCountry ? loginFlag(overview.account.country) : ''
-  return '<div class="me">' + avatar(login, 40, overview.account.avatarUrl) + '<div class="who"><div class="login">' + esc(login) + ownFlag + '</div><div class="detail num">' + detail + '</div>' + gap + '</div>' +
+  // With a place on the board, the card takes you to your row.
+  const jump = mine && mine.rank ? ' data-action="jump-me" role="button" tabindex="0"' : ''
+  return '<div class="me"' + jump + '>' + avatar(login, 40, overview.account.avatarUrl) + '<div class="who"><div class="login">' + esc(login) + ownFlag + '</div><div class="detail num">' + detail + '</div>' + gap + '</div>' +
     '<div class="place">' + place + '</div></div>'
 }
 
@@ -463,9 +465,18 @@ function playerCard({ entry, board }) {
     github + '</div></div>'
 }
 
-function rankTable(entries, me) {
+/** The board's rows; someone placed below what the board lists gets their own row pinned under it. */
+function rankTable(board, me) {
+  const account = state.overview.account
+  const mine = board.mine
+  let pinned = ''
+  if (account && mine?.rank && !board.entries.some((entry) => entry.login === me)) {
+    const country = account.showFlag && account.shareCountry ? account.country : null
+    const own = { rank: mine.rank, login: me, country, avatarUrl: account.avatarUrl, tokens: mine.tokens, cost: mine.cost }
+    pinned = '<div class="trow skipped">⋯</div><div class="pinned">' + rankRow(own, me, tokens(own.tokens)) + '</div>'
+  }
   return '<div class="rank-table"><div class="thead"><span>#</span><span>' + t.colPlayer + '</span><span>' + t.tokens + '</span>' +
-    '<span>' + t.cost + '</span></div>' + entries.map((entry) => rankRow(entry, me, tokens(entry.tokens))).join('') + '</div>'
+    '<span>' + t.cost + '</span></div>' + board.entries.map((entry) => rankRow(entry, me, tokens(entry.tokens))).join('') + pinned + '</div>'
 }
 
 
@@ -591,8 +602,8 @@ function boardSection(board, filters, note) {
   if (board) {
     const me = state.overview.account?.login
     if (board.entries.length === 0) boardParts.push('<div class="empty-text">' + t.emptyBoard + '</div>')
-    else if (board.entries.length >= 3) boardParts.push(podium(board.entries, me), rankTable(board.entries, me))
-    else boardParts.push(rankTable(board.entries, me))
+    else if (board.entries.length >= 3) boardParts.push(podium(board.entries, me), rankTable(board, me))
+    else boardParts.push(rankTable(board, me))
   }
   return '<section class="board">' + boardParts.join('') + '</section>'
 }
@@ -1203,6 +1214,15 @@ const ACTIONS = {
     document.getElementById('login-input')?.focus()
   },
   'account-panel': () => { state.accountPanel = true; render() },
+  'jump-me': () => {
+    const row = document.querySelector('.board .trow.self')
+    if (!row) return
+    row.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    // A short flash shows which row is yours once it is in view.
+    row.classList.remove('flash')
+    void row.offsetWidth
+    row.classList.add('flash')
+  },
   'toggle-listed': () => run('account.set', { listed: !state.overview.account.listed }),
   'toggle-commits': () => run('account.set', { shareCommits: !state.overview.account.shareCommits }),
   'toggle-country': () => run('account.set', { shareCountry: !state.overview.account.shareCountry }),
@@ -1327,10 +1347,10 @@ document.addEventListener('keydown', (event) => {
     return render()
   }
   if (event.key === 'Escape' && (state.avatarPicker || state.accountPanel || state.leagueDialog || state.player)) ACTIONS['overlay-close']()
-  // Rows and podium places open a card with Enter or Space too.
-  if ((event.key === 'Enter' || event.key === ' ') && event.target.dataset?.action === 'player') {
+  // Rows, podium places and your own card act with Enter or Space too.
+  if ((event.key === 'Enter' || event.key === ' ') && event.target.getAttribute?.('role') === 'button' && event.target.dataset.action) {
     event.preventDefault()
-    ACTIONS.player(event.target.dataset.value)
+    void ACTIONS[event.target.dataset.action]?.(event.target.dataset.value)
   }
 })
 
