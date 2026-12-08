@@ -1,5 +1,7 @@
 # League of Tokens for Orca
 
+> **This plugin is discontinued.** It is no longer listed in Orca's community catalog and gets no more updates. Use [League of Tokens for Mac, Windows and Linux](https://leagueoftokens.kohanacloud.com/) instead: it reads the same logs, and your account and records carry over when you sign in.
+
 Formerly AI Token Ranking. The plugin id stays `quddlr9015.ai-token-ranking`, so existing installs keep updating. The same account and leaderboard are in [League of Tokens for macOS and Windows](https://github.com/quddlr9015/league-of-tokens) and the Herdr mod.
 
 ![League of Tokens](assets/cover.jpg)
