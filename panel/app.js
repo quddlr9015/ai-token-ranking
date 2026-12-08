@@ -23,6 +23,7 @@ const AVATAR_TEMPLATES = [
 ]
 /** Invite links open the server's invite page, which shows the code and how to join. */
 const INVITE_ORIGIN = 'https://leagueoftokens.kohanacloud.com/join/'
+const SITE_URL = 'https://leagueoftokens.kohanacloud.com/'
 /** The plugin's page on Orca's site, whose Open in Orca button shows it in Orca with its Update button. */
 const PLUGIN_PAGE = 'https://orca.dev/plugins/quddlr9015/ai-token-ranking'
 /** The desktop app's own updater (absent in Orca), from app/preload.cjs in the desktop app. */
@@ -70,6 +71,8 @@ const state = {
   loginError: null,
   /** True while the name on the Usage tab's profile is being changed in place. */
   editingLogin: false,
+  /** The login of the person whose card is open over the ranking, or null. */
+  player: null,
   actionError: null,
   /** In the desktop app: the downloaded update, { version, required }, or null. */
   appUpdate: null
@@ -93,6 +96,7 @@ const ICONS = {
   plus: '<path d="M12 5v14"/><path d="M5 12h14"/>',
   link: '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
   check: '<path d="M20 6 9 17l-5-5"/>',
+  globe: '<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/>',
   github: '<path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.403 5.403 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4"/><path d="M9 18c-4.51 2-5-2-7-2"/>',
   lock: '<rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>'
 }
@@ -421,7 +425,7 @@ function podium(entries, me) {
   return '<div class="podium">' + [0, 1, 2].map((index) => {
     const entry = entries[index]
     const tier = tierFor(entry.login)
-    return '<div class="pod' + (index === 0 ? ' first' : '') + (entry.login === me ? ' self' : '') + '"><span class="pos num">' + entry.rank + '</span>' +
+    return '<div class="pod' + (index === 0 ? ' first' : '') + (entry.login === me ? ' self' : '') + '"' + playerAction(entry) + '><span class="pos num">' + entry.rank + '</span>' +
       (tier === null ? '<span class="emblem-space"></span>' : emblem(tier, 46)) + '<div class="face">' + avatar(entry.login, 30, entry.avatarUrl) + '</div>' +
       '<strong>' + esc(entry.login) + loginFlag(entry.country) + '</strong><span class="amount num">' + tokens(entry.tokens) + '</span>' +
       (tier === null ? '' : '<small style="color:' + tierColor(tier) + '">' + tierName(tier) + '</small>') + '</div>'
@@ -439,11 +443,36 @@ function change(entry) {
 /** One row of a ranking: place, person with tier and movement, the ranked amount and the estimated cost. */
 function rankRow(entry, me, amount) {
   const movement = 'previousRank' in entry ? change(entry) : ''
-  return '<div class="trow' + (entry.login === me ? ' self' : '') + '"><span class="pos num">' + (entry.rank ?? '–') + '</span>' +
+  return '<div class="trow' + (entry.login === me ? ' self' : '') + '"' + playerAction(entry) + '><span class="pos num">' + (entry.rank ?? '–') + '</span>' +
     '<span class="who">' + avatar(entry.login, 28, entry.avatarUrl) + '<span class="who-text"><strong>' + esc(entry.login) + loginFlag(entry.country) +
     (entry.login === me ? '<span class="you">' + t.you + '</span>' : '') + '</strong>' +
     '<small>' + tierLabel(tierFor(entry.login)) + movement + '</small></span></span>' +
     '<span class="val num">' + amount + '</span><span class="val cost num">' + money(entry.cost) + '</span></div>'
+}
+
+/** Makes a podium place or a row open that person's card. */
+const playerAction = (entry) => ' data-action="player" data-value="' + esc(entry.login) + '" role="button" tabindex="0"'
+
+/** The board line of someone on the board shown, worldwide or the league's. */
+function playerEntry(login) {
+  const board = state.prefs.scope === 'leagues' ? state.leagueBoard : state.board
+  const entry = board?.entries.find((line) => line.login === login)
+  return entry ? { entry, board } : null
+}
+
+/** A small card for someone on a board: picture, name, tier, this period's place and usage, and their GitHub profile when they signed in with GitHub. */
+function playerCard({ entry, board }) {
+  const tier = tierFor(entry.login)
+  const github = entry.github
+    ? '<button class="button primary" data-action="open-github" data-value="' + esc(entry.github) + '">' + icon('github', 15) + t.githubProfile + '<span class="handle">@' + esc(entry.github) + '</span></button>'
+    : ''
+  const stat = (label, value) => '<div><span class="muted small">' + label + '</span><b class="num">' + value + '</b></div>'
+  return '<div class="picker-backdrop"><div class="picker player-card" role="dialog" aria-modal="true" aria-label="' + esc(entry.login) + '">' +
+    '<button class="icon-button close" data-action="overlay-close" aria-label="' + t.close + '">' + icon('close', 15) + '</button>' +
+    avatar(entry.login, 72, entry.avatarUrl) +
+    '<div class="name">' + esc(entry.login) + loginFlag(entry.country) + '</div>' + tierLabel(tier) +
+    '<div class="player-stats">' + stat(esc(periodLabel(board)), rankText(entry.rank)) + stat(t.tokens, tokens(entry.tokens)) + stat(t.cost, money(entry.cost)) + '</div>' +
+    github + '</div></div>'
 }
 
 function rankTable(entries, me) {
@@ -725,6 +754,8 @@ function overlay() {
   if (state.avatarPicker && state.prefs.tab === 'usage' && state.overview.account) return avatarPicker()
   if (state.accountPanel && state.prefs.tab === 'usage' && state.overview.account) return accountPanel(state.overview)
   if (state.leagueDialog && state.prefs.tab === 'ranking') return leagueDialog()
+  const player = state.player && state.prefs.tab === 'ranking' ? playerEntry(state.player) : null
+  if (player) return playerCard(player)
   return ''
 }
 
@@ -863,7 +894,8 @@ function render() {
   const caret = focused && [focused.selectionStart, focused.selectionEnd]
   app.innerHTML =
     '<header><div class="brand"><img class="brand-logo" src="logo.png" alt="">League of Tokens' +
-    (overview.weekRank ? '<span class="rank-pill num">' + t.weekRank(overview.weekRank) + '</span>' : '') + '</div>' +
+    (overview.weekRank ? '<span class="rank-pill num">' + t.weekRank(overview.weekRank) + '</span>' : '') +
+    '<button class="site-link" data-action="open-website" title="' + SITE_URL + '">' + icon('globe', 13) + t.website + '</button></div>' +
     '<nav class="tabs" role="tablist">' + tabs.map(([id, label]) =>
       '<button class="tab" role="tab" data-action="tab" data-value="' + id + '" aria-selected="' + (state.prefs.tab === id) + '">' + label + '</button>'
     ).join('') + '</nav></header>' +
@@ -1203,11 +1235,20 @@ const ACTIONS = {
   'toggle-flag': () => run('account.set', { showFlag: !state.overview.account.showFlag }),
   'avatar-choice': (value) => run('avatar.set', { choice: value }),
   'avatar-picker': () => { state.avatarPicker = true; render() },
+  player: (login) => {
+    // Settings shows your own row as a preview, which opens nothing.
+    if (state.prefs.tab !== 'ranking') return
+    state.player = login
+    render()
+  },
+  'open-github': (login) => orca.shell?.openExternal('https://github.com/' + encodeURIComponent(login)),
+  'open-website': () => orca.shell?.openExternal(SITE_URL),
   'overlay-close': () => {
     state.avatarPicker = false
     state.accountPanel = false
     state.confirmingDelete = false
     state.leagueDialog = null
+    state.player = null
     render()
   },
   'avatar-template': (name) => {
@@ -1291,7 +1332,12 @@ document.addEventListener('submit', (event) => {
 
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape' && state.editingLogin) return ACTIONS['login-cancel']()
-  if (event.key === 'Escape' && (state.avatarPicker || state.accountPanel || state.leagueDialog)) ACTIONS['overlay-close']()
+  if (event.key === 'Escape' && (state.avatarPicker || state.accountPanel || state.leagueDialog || state.player)) ACTIONS['overlay-close']()
+  // Rows and podium places open a card with Enter or Space too.
+  if ((event.key === 'Enter' || event.key === ' ') && event.target.dataset?.action === 'player') {
+    event.preventDefault()
+    ACTIONS.player(event.target.dataset.value)
+  }
 })
 
 // A picture dropped on your own picture in Settings becomes the uploaded one.

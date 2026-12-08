@@ -19,7 +19,7 @@ const ORCA_CLIS = ['orca', '/usr/local/bin/orca', '/Applications/Orca.app/Conten
 /** The plugin's key from a catalog or a Git URL install, then from a local folder. */
 const PLUGIN_KEYS = ['quddlr9015.ai-token-ranking', 'local.ai-token-ranking']
 /** This plugin's version; keep it equal to "version" in orca-plugin.json, which a release changes. */
-const PLUGIN_VERSION = '1.11.1'
+const PLUGIN_VERSION = '1.12.0'
 
 /** -1, 0 or 1 as version a ("x.y.z") is older than, the same as or newer than b. */
 function compareVersions(a: string, b: string): number {
@@ -83,7 +83,7 @@ type Standing = { rank: number | null; tokens: number; cost_usd: number; commits
 /** A board line as the server sends it. */
 type ServerEntry = {
   rank: number; previous_rank: number | null; login: string; avatar_url: string | null; country?: string | null
-  tokens: number; cost_usd: number; commits: number
+  tokens: number; cost_usd: number; commits: number; github?: string | null
 }
 type ServerLeague = { id: number; name: string; members: number; invite_code: string; owner: boolean }
 const LEAGUE_REFUSALS = ['no_league', 'league_full', 'too_many_leagues', 'bad_invite_code', 'bad_league_name', 'not_owner']
@@ -94,6 +94,7 @@ const boardEntry = (entry: ServerEntry): BoardEntry => ({
   login: entry.login,
   country: entry.country ?? null,
   avatarUrl: entry.avatar_url,
+  github: entry.github ?? null,
   tokens: entry.tokens,
   cost: entry.cost_usd,
   commits: entry.commits

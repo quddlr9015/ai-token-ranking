@@ -108,6 +108,8 @@ export type BoardEntry = {
   country: string | null
   /** The picture the account shows, or null for its initial. */
   avatarUrl: string | null
+  /** The GitHub login when the account signed in with GitHub, for a link to its GitHub profile. */
+  github: string | null
   tokens: number
   cost: number
   commits: number

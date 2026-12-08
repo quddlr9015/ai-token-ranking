@@ -100,6 +100,9 @@ header { padding: 12px 14px 0; position: sticky; top: 0; background: var(--page)
 .brand { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 800; letter-spacing: -0.01em; }
 .brand-logo { width: 22px; height: 22px; border-radius: 6px; flex: none; }
 .brand .rank-pill { margin-left: auto; }
+.brand .site-link { margin-left: auto; display: inline-flex; align-items: center; gap: 5px; padding: 5px 10px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); color: var(--fg-2); font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+.brand .site-link:hover { color: var(--fg); border-color: var(--accent); }
+.brand .rank-pill ~ .site-link { margin-left: 6px; }
 .tabs { display: flex; gap: 20px; margin-top: 6px; border-bottom: 1px solid var(--border); }
 .tab {
   position: relative; height: 36px; padding: 0; border: 0; background: none; cursor: pointer;
@@ -427,6 +430,18 @@ img.avatar { object-fit: cover; background: var(--card); }
   background: var(--surface); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow);
 }
 .picker-head { display: flex; align-items: center; justify-content: space-between; font-weight: 700; }
+[data-action="player"] { cursor: pointer; }
+.trow[data-action="player"]:hover { background: var(--tint); }
+.pod[data-action="player"]:hover { border-color: var(--accent); }
+.player-card { position: relative; align-items: center; text-align: center; gap: 8px; padding: 22px 16px 16px; max-width: 300px; }
+.player-card .close { position: absolute; top: 8px; right: 8px; }
+.player-card .avatar { box-shadow: 0 0 0 2px var(--border); }
+.player-card .name { font-size: 18px; font-weight: 800; letter-spacing: -0.01em; overflow-wrap: anywhere; }
+.player-stats { width: 100%; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 6px; }
+.player-stats div { display: flex; flex-direction: column; gap: 2px; padding: 8px 4px; border-radius: 10px; background: var(--card); }
+.player-stats b { font-size: 17px; }
+.player-card .button { width: 100%; justify-content: center; margin-top: 4px; }
+.player-card .handle { opacity: 0.75; font-weight: 600; margin-left: 2px; }
 .avatar-templates { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
 
 /* Leagues */
