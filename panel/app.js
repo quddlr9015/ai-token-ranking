@@ -53,7 +53,7 @@ const state = {
   /** The user's last three saved seasons, newest first ({ season: "YYYY-MM", rank, participants }), null until asked for. */
   pastMonths: null,
   prefs: {
-    tab: 'usage', scope: 'people', period: 'month', family: 'all', country: 'all', league: null, metric: 'tokens', mapLayer: 'usage',
+    tab: 'usage', scope: 'people', period: 'month', family: 'all', country: 'all', league: null, mapLayer: 'usage',
     countryMeasure: 'total', language: 'system',
     /** 'system' follows Orca's or the system's appearance; 'light' and 'dark' keep that one. */
     theme: 'system'
@@ -155,8 +155,8 @@ function avatar(login, size, url = null) {
 }
 
 /** A dropdown whose choice goes to the change handler under `name`; options are [value, label] pairs. */
-function dropdown(name, label, options, selected, disabled = false) {
-  return '<select class="select" data-change="' + name + '" aria-label="' + esc(label) + '"' + (disabled ? ' disabled' : '') + '>' + options.map(([value, text]) =>
+function dropdown(name, label, options, selected) {
+  return '<select class="select" data-change="' + name + '" aria-label="' + esc(label) + '">' + options.map(([value, text]) =>
     '<option value="' + esc(value) + '"' + (value === selected ? ' selected' : '') + '>' + esc(text) + '</option>'
   ).join('') + '</select>'
 }
@@ -303,7 +303,10 @@ function chartCard(overview) {
   const legend = order.length > 1 ? '<span class="legend">' + order.map((family) => '<span>' + familyDot(family) + familyLabel(family) + '</span>').join('') + '</span>' : ''
   return '<section class="card"><h2>' + t.last30 + legend + '</h2>' +
     '<div class="chart-total"><span class="num">' + money(overview.last30.cost) + '</span><small>' +
-    t.last30Detail(tokens(overview.last30.tokens), count(overview.last30.commits)) + '</small></div>' +
+    // Commits only mean something to people who code on GitHub, so only they see them.
+    (overview.account && signedInWithGitHub(overview.account)
+      ? t.last30Detail(tokens(overview.last30.tokens), count(overview.last30.commits))
+      : t.tokensUnit(tokens(overview.last30.tokens))) + '</small></div>' +
     '<div class="chart">' + bars + '</div>' +
     '<div class="axis"><span>' + shortDay(days[0].day) + '</span><span>' + t.peak(byCost ? money(peak) : tokens(peak)) + '</span><span>' + t.todayAxis + '</span></div></section>'
 }
@@ -369,7 +372,8 @@ function loginPrompt(overview) {
     '<div class="actions"><button class="button primary" data-action="choose-login">' + t.chooseLogin + '</button></div></div>'
 }
 
-const amountOf = (entry) => (state.prefs.metric === 'commits' ? count(entry.commits) : tokens(entry.tokens))
+/** Accounts from before Google sign-in have no identities listed and signed in with GitHub. */
+const signedInWithGitHub = (account) => account.identities.length === 0 || account.identities.some((identity) => identity.provider === 'github')
 
 function periodLabel(board) {
   if (board.periodTo >= todayUtc()) return { day: t.currentDay, week: t.currentWeek, month: t.currentMonth }[state.prefs.period]
@@ -384,12 +388,11 @@ function meCard(overview, board) {
   let detail = t.noUsageThisPeriod
   let gap = ''
   // Usage can be unranked, as on a country's board for someone not showing their flag.
-  if (mine && (mine.tokens > 0 || mine.commits > 0)) detail = t.mineDetail(tokens(mine.tokens), money(mine.cost), count(mine.commits))
+  if (mine && mine.tokens > 0) detail = t.tokensUnit(tokens(mine.tokens)) + ', ' + money(mine.cost)
   if (mine && mine.rank) {
     // The people just above and below on the board shown, as far as its top 100 reach.
-    const byCommits = state.prefs.metric === 'commits'
-    const difference = (value) => (byCommits ? count(value) + ' ' + t.commits : t.tokensUnit(tokens(value)))
-    const amount = (entry) => (byCommits ? entry.commits : entry.tokens)
+    const difference = (value) => t.tokensUnit(tokens(value))
+    const amount = (entry) => entry.tokens
     const above = board.entries.find((entry) => entry.rank === mine.rank - 1)
     const below = board.entries.find((entry) => entry.rank === mine.rank + 1)
     const lines = []
@@ -413,7 +416,7 @@ function podium(entries, me) {
     const tier = tierFor(entry.login)
     return '<div class="pod' + (index === 0 ? ' first' : '') + (entry.login === me ? ' self' : '') + '"><span class="pos num">' + entry.rank + '</span>' +
       (tier === null ? '<span class="emblem-space"></span>' : emblem(tier, 46)) + '<div class="face">' + avatar(entry.login, 30, entry.avatarUrl) + '</div>' +
-      '<strong>' + esc(entry.login) + loginFlag(entry.country) + '</strong><span class="amount num">' + amountOf(entry) + '</span>' +
+      '<strong>' + esc(entry.login) + loginFlag(entry.country) + '</strong><span class="amount num">' + tokens(entry.tokens) + '</span>' +
       (tier === null ? '' : '<small style="color:' + tierColor(tier) + '">' + tierName(tier) + '</small>') + '</div>'
   }).join('') + '</div>'
 }
@@ -437,8 +440,8 @@ function rankRow(entry, me, amount) {
 }
 
 function rankTable(entries, me) {
-  return '<div class="rank-table"><div class="thead"><span>#</span><span>' + t.colPlayer + '</span><span>' + (state.prefs.metric === 'commits' ? t.commits : t.tokens) + '</span>' +
-    '<span>' + t.cost + '</span></div>' + entries.map((entry) => rankRow(entry, me, amountOf(entry))).join('') + '</div>'
+  return '<div class="rank-table"><div class="thead"><span>#</span><span>' + t.colPlayer + '</span><span>' + t.tokens + '</span>' +
+    '<span>' + t.cost + '</span></div>' + entries.map((entry) => rankRow(entry, me, tokens(entry.tokens))).join('') + '</div>'
 }
 
 
@@ -546,18 +549,16 @@ function rankingTab(overview) {
 }
 
 function familyDropdown() {
-  const byCommits = state.prefs.metric === 'commits'
   const families = [['all', t.allAis], ...FAMILY_IDS.map((family) => [family, familyLabel(family)])]
-  return dropdown('family', 'AI', families, byCommits ? 'all' : state.prefs.family, byCommits)
+  return dropdown('family', 'AI', families, state.prefs.family)
 }
 
-/** A board with its filters, period and metric controls, podium and rows. */
+/** A board with its filters, period controls, podium and rows. */
 function boardSection(board, filters, note) {
   const { prefs } = state
   const atCurrent = !board || board.periodTo >= todayUtc()
   const boardParts = ['<div class="controls"><div class="filters">' + filters + '</div>' +
-    '<div class="line">' + segmented('period', [['day', t.day], ['week', t.week], ['month', t.month]], prefs.period) +
-    segmented('metric', [['tokens', t.tokens], ['commits', t.commits]], prefs.metric) + '</div>' +
+    '<div class="line">' + segmented('period', [['day', t.day], ['week', t.week], ['month', t.month]], prefs.period) + '</div>' +
     '<div class="line"><div class="period"><button class="icon-button" data-action="prev" aria-label="' + t.previous + '"' + (board ? '' : ' disabled') + '>' + icon('left', 15) + '</button>' +
     '<span class="label">' + (board ? periodLabel(board) : '…') + '</span>' +
     '<button class="icon-button" data-action="next" aria-label="' + t.next + '"' + (atCurrent ? ' disabled' : '') + '>' + icon('right', 15) + '</button>' +
@@ -682,7 +683,7 @@ function profileCard(overview) {
 function avatarPicker() {
   const account = state.overview.account
   // The sign-in picture is GitHub's when a GitHub sign-in is linked, else Google's.
-  const pictureFrom = account.identities.length === 0 || account.identities.some((identity) => identity.provider === 'github') ? 'github' : 'google'
+  const pictureFrom = signedInWithGitHub(account) ? 'github' : 'google'
   const choices = [['github', PROVIDER_NAMES[pictureFrom]], ['custom', t.avatarCustom, !account.hasCustomAvatar], ['initials', t.avatarInitials]]
   return '<div class="picker-backdrop"><div class="picker" role="dialog" aria-modal="true" aria-label="' + esc(t.avatarTitle) + '">' +
     '<div class="picker-head">' + t.avatarTitle +
@@ -757,7 +758,7 @@ function settingsTab(overview) {
   return publicPreview(overview) +
     groupTitle(t.groupVisibility) + '<section class="stack">' +
     setting('toggle-listed', t.listed, t.listedDetail, account.listed) +
-    setting('toggle-commits', t.shareCommits, t.shareCommitsDetail, account.shareCommits) +
+    (signedInWithGitHub(account) ? setting('toggle-commits', t.shareCommits, t.shareCommitsDetail, account.shareCommits) : '') +
     setting('toggle-country', t.shareCountry, t.shareCountryDetail(account.country ? flag(account.country) + ' ' + esc(countryName(account.country)) : t.unknownCountry), account.shareCountry) +
     setting('toggle-flag', t.showFlag, t.showFlagDetail, account.showFlag && account.shareCountry, !account.shareCountry) + '</section>' +
     appGroup +
@@ -990,9 +991,8 @@ function applyLanguage() {
 async function loadBoard() {
   if (state.prefs.scope === 'countries') return loadCountries()
   if (state.prefs.scope === 'leagues') return loadLeagueBoard()
-  const { period, family, metric, country } = state.prefs
-  // Commits are ranked across all models only.
-  const query = { period, family: metric === 'commits' ? 'all' : family, metric }
+  const { period, family, country } = state.prefs
+  const query = { period, family, metric: 'tokens' }
   if (state.boardDate) query.date = state.boardDate
   if (country !== 'all') query.country = country
   try {
@@ -1024,8 +1024,8 @@ async function loadLeagueBoard() {
     state.leagues ??= await orca.plugin.request('leagues.get')
     const league = currentLeague()
     if (league) {
-      const { period, family, metric } = state.prefs
-      const query = { period, family: metric === 'commits' ? 'all' : family, metric, league: league.id }
+      const { period, family } = state.prefs
+      const query = { period, family, metric: 'tokens', league: league.id }
       if (state.boardDate) query.date = state.boardDate
       state.leagueBoard = await orca.plugin.request('board.get', query)
     }
@@ -1135,7 +1135,6 @@ const ACTIONS = {
     choose({})
   },
   period: (value) => chooseBoard({ period: value }),
-  metric: (value) => chooseBoard({ metric: value }),
   scope: (value) => chooseBoard({ scope: value }),
   'country-measure': (value) => choose({ countryMeasure: value }),
   country: (value) => selectCountry(value, true),
