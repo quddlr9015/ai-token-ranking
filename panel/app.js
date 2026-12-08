@@ -61,7 +61,7 @@ const state = {
   /** Pictures as data URLs by their address; the panel cannot load remote images, so the worker fetches them. */
   avatars: {},
   confirmingDelete: false,
-  /** Whether the character picker is open over the Settings tab. */
+  /** Whether the profile picture window is open over the Usage tab. */
   avatarPicker: false,
   /** The username being typed in Settings, kept across redraws; null shows the account's. */
   loginDraft: null,
@@ -85,6 +85,7 @@ const ICONS = {
   right: '<path d="m9 18 6-6-6-6"/>',
   down: '<path d="m6 9 6 6 6-6"/>',
   close: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+  pencil: '<path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/>',
   plus: '<path d="M12 5v14"/><path d="M5 12h14"/>',
   link: '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
   check: '<path d="M20 6 9 17l-5-5"/>',
@@ -231,8 +232,10 @@ function profileHeader(overview) {
     return '<span class="season">' + emblem(past, 16) + esc(monthShort(month.from)) + ' ' + tierName(past) + '</span>'
   }).join('')
   const busy = overview.scanning
+  // The picture opens the profile picture window; an image dropped on it is uploaded.
   return '<section class="profile">' + emblem(tierFor(account.login), 150, 'ghost') +
-    '<div class="p-row">' + avatar(account.login, 64, account.avatarUrl) +
+    '<div class="p-row"><button class="avatar-edit avatar-drop" data-action="avatar-picker" title="' + esc(t.avatarTitle + ' · ' + t.avatarDrop) + '" aria-label="' + esc(t.avatarTitle) + '">' +
+    avatar(account.login, 64, account.avatarUrl) + '<span class="avatar-edit-badge">' + icon('pencil', 12) + '</span></button>' +
     '<div class="p-text"><div class="p-name">' + esc(account.login) + ownFlag + '</div>' +
     (seasons ? '<div class="seasons">' + seasons + '</div>' : '') + '</div></div>' +
     '<div class="update-row"><button class="update" data-action="refresh"' + (busy ? ' disabled aria-busy="true"' : '') + '>' +
@@ -660,43 +663,42 @@ function applyTheme() {
   else document.documentElement.dataset.theme = state.prefs.theme
 }
 
-/** The account with the picture others see, which can be swapped for the GitHub one, an upload, or the initial. */
+/** The account's name and the username others see; the picture is changed from the Usage tab. */
 function profileCard(overview) {
   const account = overview.account
-  // The sign-in picture is GitHub's when a GitHub sign-in is linked, else Google's.
-  const pictureFrom = account.identities.length === 0 || account.identities.some((identity) => identity.provider === 'github') ? 'github' : 'google'
-  const choices = [['github', PROVIDER_NAMES[pictureFrom]], ['custom', t.avatarCustom, !account.hasCustomAvatar], ['initials', t.avatarInitials]]
   const draft = state.loginDraft ?? account.login
   return '<section class="stack"><div class="account">' +
-    '<label class="avatar-drop" title="' + esc(t.avatarChoose + ' ' + t.avatarDrop) + '">' + avatar(account.login, 56, account.avatarUrl) +
-    '<input type="file" accept="image/png,image/jpeg,image/webp" data-change="avatar-file" hidden></label>' +
+    avatar(account.login, 56, account.avatarUrl) +
     '<div><div class="login">' + esc(account.login) + '</div>' +
     '<div class="muted small">' + (overview.uploadedAt ? t.lastUpload(ago(overview.uploadedAt)) : t.notUploaded) + '</div></div></div>' +
     '<form class="login-form' + (account.loginSource === 'generated' ? ' needed' : '') + '" data-form="login">' +
     '<label class="title" for="login-input">' + t.loginTitle + '</label>' +
     '<div class="line"><input id="login-input" class="input" name="login" value="' + esc(draft) + '" maxlength="39" autocomplete="off" spellcheck="false" data-input="login">' +
     '<button class="button" type="submit"' + (draft === account.login ? ' disabled' : '') + '>' + t.save + '</button></div>' +
-    '<div class="small ' + (state.loginError ? 'error-text' : 'muted') + '" data-login-hint>' + esc(state.loginError ?? t.loginHint) + '</div></form>' +
-    '<div class="avatar-controls"><div class="title">' + t.avatarTitle + '</div>' +
-    '<div class="line">' + segmented('avatar-choice', choices, account.avatarChoice) +
-    '<div class="avatar-buttons"><button class="button" data-action="avatar-picker">' + t.avatarPick + '</button>' +
-    '<label class="button">' + t.avatarChoose + '<input type="file" accept="image/png,image/jpeg,image/webp" data-change="avatar-file" hidden></label></div></div>' +
-    '<div class="muted small">' + t.avatarHint + '</div></div></section>'
+    '<div class="small ' + (state.loginError ? 'error-text' : 'muted') + '" data-login-hint>' + esc(state.loginError ?? t.loginHint) + '</div></form></section>'
 }
 
 /** The ready-made pictures in a window over the panel; picking one or clicking outside closes it. */
 function avatarPicker() {
-  return '<div class="picker-backdrop"><div class="picker" role="dialog" aria-modal="true" aria-label="' + esc(t.avatarTemplates) + '">' +
-    '<div class="picker-head">' + t.avatarTemplates +
+  const account = state.overview.account
+  // The sign-in picture is GitHub's when a GitHub sign-in is linked, else Google's.
+  const pictureFrom = account.identities.length === 0 || account.identities.some((identity) => identity.provider === 'github') ? 'github' : 'google'
+  const choices = [['github', PROVIDER_NAMES[pictureFrom]], ['custom', t.avatarCustom, !account.hasCustomAvatar], ['initials', t.avatarInitials]]
+  return '<div class="picker-backdrop"><div class="picker" role="dialog" aria-modal="true" aria-label="' + esc(t.avatarTitle) + '">' +
+    '<div class="picker-head">' + t.avatarTitle +
     '<button class="icon-button" data-action="overlay-close" aria-label="' + t.close + '">' + icon('close', 15) + '</button></div>' +
+    segmented('avatar-choice', choices, account.avatarChoice) +
+    '<div class="picker-label">' + t.avatarTemplates + '</div>' +
     '<div class="avatar-templates">' + AVATAR_TEMPLATES.map((name) =>
       '<button data-action="avatar-template" data-value="' + name + '"><img src="avatars/' + name + '.jpg" alt=""></button>'
-    ).join('') + '</div></div></div>'
+    ).join('') + '</div>' +
+    '<label class="button">' + t.avatarChoose + '<input type="file" accept="image/png,image/jpeg,image/webp" data-change="avatar-file" hidden></label>' +
+    '<div class="muted small">' + t.avatarHint + '</div></div></div>'
 }
 
 /** The window open over the current tab, if any. */
 function overlay() {
-  if (state.avatarPicker && state.prefs.tab === 'settings') return avatarPicker()
+  if (state.avatarPicker && state.prefs.tab === 'usage' && state.overview.account) return avatarPicker()
   if (state.leagueDialog && state.prefs.tab === 'ranking') return leagueDialog()
   return ''
 }
@@ -1205,7 +1207,10 @@ document.addEventListener('change', (event) => {
     applyLanguage()
     choose({})
   }
-  if (target.dataset.change === 'avatar-file') void uploadAvatar(target.files[0])
+  if (target.dataset.change === 'avatar-file') {
+    state.avatarPicker = false
+    void uploadAvatar(target.files[0])
+  }
   if (target.dataset.change === 'family' || target.dataset.change === 'country') chooseBoard({ [target.dataset.change]: target.value })
   if (target.dataset.change === 'league') {
     state.confirmingLeave = false
