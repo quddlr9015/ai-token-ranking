@@ -287,6 +287,26 @@ async function jsonlFiles(root: string, modifiedAfter: number): Promise<{ path: 
   return found
 }
 
+/**
+ * Claude's Cowork runs Claude Code inside a virtual machine and keeps each session's logs, in Claude Code's
+ * format, under <Claude app data>/local-agent-mode-sessions/<account>/<organization>/<session>/.claude/projects.
+ * The session folder also holds audit.jsonl, a second copy of the same replies, so only the projects folder is read.
+ */
+async function coworkProjectDirs(): Promise<string[]> {
+  const appData = process.platform === 'darwin' ? join(homedir(), 'Library', 'Application Support')
+    : process.platform === 'win32' ? process.env.APPDATA ?? join(homedir(), 'AppData', 'Roaming')
+    : process.env.XDG_CONFIG_HOME ?? join(homedir(), '.config')
+  const folders = async (dir: string) =>
+    (await readdir(dir, { withFileTypes: true }).catch(() => [])).filter((entry) => entry.isDirectory()).map((entry) => join(dir, entry.name))
+  const found: string[] = []
+  for (const account of await folders(join(appData, 'Claude', 'local-agent-mode-sessions'))) {
+    for (const organization of await folders(account)) {
+      for (const session of await folders(organization)) found.push(join(session, '.claude', 'projects'))
+    }
+  }
+  return found
+}
+
 const run = (command: string, args: string[]): Promise<string> =>
   new Promise((resolve) => {
     execFile(command, args, { maxBuffer: 64 * 1024 * 1024, timeout: 60_000 }, (error, stdout) => resolve(error ? '' : stdout))
@@ -415,6 +435,7 @@ async function scanOnce(): Promise<ScanResult> {
   const roots: [Provider, string][] = [
     ['claude', join(claudeHome, 'projects')],
     ['claude', join(homedir(), '.config', 'claude', 'projects')],
+    ...(await coworkProjectDirs()).map((dir): [Provider, string] => ['claude', dir]),
     ['codex', join(codexHome, 'sessions')],
     ['codex', join(codexHome, 'archived_sessions')]
   ]
