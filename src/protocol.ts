@@ -152,6 +152,11 @@ declare module 'orca' {
     'countries.get': { input: { period: Period; date?: string }; output: CountryBoard }
     /** The leagues the signed-in user is in. */
     'leagues.get': { output: League[] }
+    /**
+     * The user's past seasons as the server saved them on the 3rd of the next month, newest first; [] on servers
+     * from before seasons were saved. A season is a UTC month ("YYYY-MM"), December 2026 the first.
+     */
+    'seasons.get': { output: { season: string; rank: number; participants: number }[] }
     'league.create': { input: { name: string }; output: League }
     /** Joins with an invite code or invite link; fails with "no_league", "league_full" or "too_many_leagues". */
     'league.join': { input: { code: string }; output: League }

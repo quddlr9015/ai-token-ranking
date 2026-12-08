@@ -50,7 +50,7 @@ const state = {
   /** This month's worldwide board, which sets everyone's tier; undefined until asked for, null when it failed. */
   season: undefined,
   seasonError: null,
-  /** The user's worldwide place in each of the last three months, null until asked for. */
+  /** The user's last three saved seasons, newest first ({ season: "YYYY-MM", rank, participants }), null until asked for. */
   pastMonths: null,
   prefs: {
     tab: 'usage', scope: 'people', period: 'month', family: 'all', country: 'all', league: null, metric: 'tokens', mapLayer: 'usage',
@@ -223,13 +223,13 @@ function modelChip(model, family) {
 }
 const MODEL_LINES = ['opus', 'sonnet', 'haiku', 'codex', 'gpt', 'gemini', 'grok', 'deepseek', 'qwen', 'kimi', 'glm', 'mistral', 'llama']
 
-/** The profile: picture, name, tiers of the last three months, and the button that scans and uploads again. */
+/** The profile: picture, name, the tiers of the last three saved seasons, and the button that scans and uploads again. */
 function profileHeader(overview) {
   const account = overview.account
   const ownFlag = account.showFlag && account.shareCountry ? loginFlag(account.country) : ''
-  const seasons = (state.pastMonths ?? []).filter((month) => month.rank).map((month) => {
+  const seasons = (state.pastMonths ?? []).map((month) => {
     const past = tierOf(month.rank, month.participants)
-    return '<span class="season">' + emblem(past, 16) + esc(monthShort(month.from)) + ' ' + tierName(past) + '</span>'
+    return '<span class="season">' + emblem(past, 16) + esc(monthShort(month.season + '-01')) + ' ' + tierName(past) + '</span>'
   }).join('')
   const busy = overview.scanning
   // The picture opens the profile picture window; an image dropped on it is uploaded.
@@ -907,15 +907,14 @@ async function loadSeason() {
   render()
 }
 
-/** The user's worldwide place in each of the three months before this one, for the tiers under the name. */
+/**
+ * The user's last three seasons as the server saved them, for the tiers under the name. They never change once saved;
+ * there are none before the first season (December 2026) has been saved on January 3.
+ */
 async function loadPastMonths() {
   loading.add('months')
-  const thisMonth = new Date(todayUtc().slice(0, 7) + '-01T00:00:00Z')
-  const firsts = [1, 2, 3].map((back) =>
-    new Date(Date.UTC(thisMonth.getUTCFullYear(), thisMonth.getUTCMonth() - back, 1)).toISOString().slice(0, 10))
-  const boards = await Promise.all(firsts.map((date) =>
-    orca.plugin.request('board.get', { period: 'month', family: 'all', metric: 'tokens', date }).catch(() => null)))
-  state.pastMonths = firsts.map((from, index) => ({ from, rank: boards[index]?.mine?.rank ?? null, participants: boards[index]?.participants ?? 0 }))
+  const seasons = await orca.plugin.request('seasons.get').catch(() => [])
+  state.pastMonths = seasons.slice(0, 3)
   loading.delete('months')
   render()
 }

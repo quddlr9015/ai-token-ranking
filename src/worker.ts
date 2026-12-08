@@ -19,7 +19,7 @@ const ORCA_CLIS = ['orca', '/usr/local/bin/orca', '/Applications/Orca.app/Conten
 /** The plugin's key from a catalog or a Git URL install, then from a local folder. */
 const PLUGIN_KEYS = ['quddlr9015.ai-token-ranking', 'local.ai-token-ranking']
 /** This plugin's version; keep it equal to "version" in orca-plugin.json, which a release changes. */
-const PLUGIN_VERSION = '1.11.0'
+const PLUGIN_VERSION = '1.11.1'
 
 /** -1, 0 or 1 as version a ("x.y.z") is older than, the same as or newer than b. */
 function compareVersions(a: string, b: string): number {
@@ -648,6 +648,16 @@ export default function activate(orca: OrcaWorkerApi): void {
   orca.panels.handle('leagues.get', async () => {
     const reply = await request<{ leagues: ServerLeague[] }>('GET', '/v1/leagues', { token: await signedIn() })
     return reply.leagues.map(leagueOf)
+  })
+
+  orca.panels.handle('seasons.get', async () => {
+    const reply = await request<{ seasons: { season: string; rank: number; participants: number }[] }>(
+      'GET', '/v1/me/seasons', { token: await signedIn() }
+    ).catch((failure) => {
+      if (failure instanceof ApiError && failure.status === 404) return { seasons: [] }
+      throw failure
+    })
+    return reply.seasons.map(({ season, rank, participants }) => ({ season, rank, participants }))
   })
 
   orca.panels.handle('league.create', async ({ name }: { name: string }) => {
