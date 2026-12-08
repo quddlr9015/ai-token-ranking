@@ -261,7 +261,7 @@ footer .status { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsi
 .period .count { color: var(--muted-fg); margin-left: 6px; font-size: 12px; }
 
 .avatar {
-  flex: none; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%;
+  flex: none; display: inline-flex; align-items: center; justify-content: center; border-radius: 24%;
   color: #fff; font-weight: 700; text-transform: uppercase;
 }
 .podium { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 12px 12px 0; }
@@ -436,7 +436,7 @@ img.avatar { object-fit: cover; background: var(--card); }
 .picker-divider { border-top: 1px solid var(--edge); }
 .danger-row { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
 .avatar-templates button {
-  padding: 0; aspect-ratio: 1; border: none; border-radius: 50%; overflow: hidden; cursor: pointer; background: var(--card);
+  padding: 0; aspect-ratio: 1; border: none; border-radius: 24%; overflow: hidden; cursor: pointer; background: var(--card);
   transition: transform 0.12s ease;
 }
 .avatar-templates button:hover { transform: scale(1.08); }
