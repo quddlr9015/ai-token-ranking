@@ -786,30 +786,13 @@ function connectionsCard(overview) {
     '<div class="identities">' + rows + '</div>' + connect + code + merge + '</section>'
 }
 
-/** The user's own row as others see it on the worldwide board this month; dimmed while hidden. */
-function publicPreview(overview) {
-  const account = overview.account
-  const mine = state.season?.mine
-  const entry = {
-    rank: mine?.rank ?? null,
-    login: account.login,
-    avatarUrl: account.avatarUrl,
-    country: account.showFlag && account.shareCountry ? account.country : null,
-    cost: mine?.cost ?? overview.month.cost
-  }
-  return '<section class="preview' + (account.listed ? '' : ' off') + '"><small>' + t.previewTitle + '</small>' +
-    rankRow(entry, account.login, tokens(mine?.tokens ?? overview.month.tokens)) +
-    (account.listed ? '' : '<p>' + t.previewHidden + '</p>') + '</section>'
-}
-
 const groupTitle = (title) => '<h2 class="group-title">' + title + '</h2>'
 
 function settingsTab(overview) {
   const account = overview.account
   const appGroup = groupTitle(t.groupApp) + '<section class="stack">' + setting('toggle-alerts', t.alerts, t.alertsDetail, overview.alerts) + themeSetting() + languageSetting() + '</section>'
   if (!account) return signInCard(overview) + appGroup + notice(t.privacyTitle, t.privacy)
-  return publicPreview(overview) +
-    groupTitle(t.groupVisibility) + '<section class="stack">' +
+  return groupTitle(t.groupVisibility) + '<section class="stack">' +
     setting('toggle-listed', t.listed, t.listedDetail, account.listed) +
     (signedInWithGitHub(account) ? setting('toggle-commits', t.shareCommits, t.shareCommitsDetail, account.shareCommits) : '') +
     setting('toggle-country', t.shareCountry, t.shareCountryDetail(account.country ? flag(account.country) + ' ' + esc(countryName(account.country)) : t.unknownCountry), account.shareCountry) +
@@ -1240,8 +1223,6 @@ const ACTIONS = {
     pickOption(picked.slice(0, colon), picked.slice(colon + 1))
   },
   player: (login) => {
-    // Settings shows your own row as a preview, which opens nothing.
-    if (state.prefs.tab !== 'ranking') return
     state.player = login
     render()
   },

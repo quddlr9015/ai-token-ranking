@@ -401,11 +401,6 @@ footer .status { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsi
 .row.country .meter { margin-top: 0; }
 
 /* Settings */
-.preview { padding: 10px 12px 12px !important; }
-.preview > small { color: var(--muted-fg); font-size: 11px; }
-.preview .trow { padding: 6px 0 0; min-height: 44px; background: none; box-shadow: none; }
-.preview.off .trow { opacity: 0.35; }
-.preview p { margin: 8px 0 0; color: var(--fg-2); font-size: 12px; }
 .group-title { margin: 6px 0 -3px 2px; font-size: 12px; font-weight: 750; color: var(--fg-2); }
 .account { display: flex; align-items: center; gap: 12px; }
 .account .login { font-weight: 700; font-size: 14px; }
