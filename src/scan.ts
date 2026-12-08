@@ -9,6 +9,7 @@ import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { createInterface } from 'node:readline'
+import * as zlib from 'node:zlib'
 import type { Provider, UsageRow } from './pricing'
 
 const WINDOW_DAYS = 40
@@ -22,6 +23,11 @@ const HERDR_DEVICE_FILE = join(HERDR_STATE_DIR, 'device_id')
 const SCAN_BUDGET_MS = 6 * 60 * 1000
 const PARALLEL_FILES = 6
 const SAVE_EVERY_FILES = 2000
+/**
+ * Codex compresses rollouts it has not touched for a while into .jsonl.zst next to where they were, and reads both.
+ * Node has a zstd decoder from 22.15 on; on an older runtime those files are left out.
+ */
+const createZstdDecompress = (zlib as { createZstdDecompress?: () => NodeJS.ReadWriteStream }).createZstdDecompress
 
 /** day, provider, model, bucket, input, cache_read, cache_write_5m, cache_write_1h, output, total */
 type LedgerRow = [string, Provider, string, 0 | 1 | 2 | 3, number, number, number, number, number, number]
@@ -152,6 +158,9 @@ function findRipgrep(): string | null {
 }
 
 function usageLines(provider: Provider, path: string, ripgrep: string | null): AsyncIterable<string> {
+  if (path.endsWith('.zst') && createZstdDecompress) {
+    return createInterface({ input: createReadStream(path).pipe(createZstdDecompress()), crlfDelay: Infinity })
+  }
   if (!ripgrep) return createInterface({ input: createReadStream(path, { encoding: 'utf8' }), crlfDelay: Infinity })
   const patterns = provider === 'claude' ? ['"usage"'] : ['"token_count"', '"turn_context"', '"session_meta"']
   const args = ['--no-config', '--no-messages', '-a', '-F', '-I', '--no-heading', '-N', ...patterns.flatMap((pattern) => ['-e', pattern]), '--', path]
@@ -277,7 +286,7 @@ async function jsonlFiles(root: string, modifiedAfter: number): Promise<{ path: 
     for (const entry of entries) {
       const path = join(dir, entry.name)
       if (entry.isDirectory()) await walk(path)
-      else if (entry.name.endsWith('.jsonl')) {
+      else if (entry.name.endsWith('.jsonl') || (createZstdDecompress && entry.name.endsWith('.jsonl.zst'))) {
         const info = await stat(path).catch(() => null)
         if (info && info.mtimeMs >= modifiedAfter) found.push({ path, size: info.size })
       }
@@ -430,14 +439,15 @@ async function scanOnce(): Promise<ScanResult> {
   const now = todayMs()
   const sinceDay = utcDay(now - WINDOW_DAYS * DAY_MS)
   const modifiedAfter = now - (WINDOW_DAYS + 1) * DAY_MS
-  const claudeHome = process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), '.claude')
-  const codexHome = process.env.CODEX_HOME ?? join(homedir(), '.codex')
+  // Like ccusage, CLAUDE_CONFIG_DIR and CODEX_HOME may list several folders separated by commas, for several accounts.
+  const folders = (value: string | undefined, fallback: string) => (value ? value.split(',').map((folder) => folder.trim()).filter(Boolean) : [fallback])
+  const claudeHomes = folders(process.env.CLAUDE_CONFIG_DIR, join(homedir(), '.claude'))
+  const codexHomes = folders(process.env.CODEX_HOME, join(homedir(), '.codex'))
   const roots: [Provider, string][] = [
-    ['claude', join(claudeHome, 'projects')],
-    ['claude', join(homedir(), '.config', 'claude', 'projects')],
+    ...claudeHomes.map((home): [Provider, string] => ['claude', join(home, 'projects')]),
+    ['claude', join(process.env.XDG_CONFIG_HOME ?? join(homedir(), '.config'), 'claude', 'projects')],
     ...(await coworkProjectDirs()).map((dir): [Provider, string] => ['claude', dir]),
-    ['codex', join(codexHome, 'sessions')],
-    ['codex', join(codexHome, 'archived_sessions')]
+    ...codexHomes.flatMap((home): [Provider, string][] => [['codex', join(home, 'sessions')], ['codex', join(home, 'archived_sessions')]])
   ]
 
   const sessionRoots: [Provider, string][] = [
