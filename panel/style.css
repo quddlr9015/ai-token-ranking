@@ -268,11 +268,13 @@ footer .status { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsi
   flex: none; display: inline-flex; align-items: center; justify-content: center; border-radius: 24%;
   color: #fff; font-weight: 700; text-transform: uppercase;
 }
-.trow .pos .trophy { display: block; margin: 0 auto; filter: drop-shadow(0 2px 3px rgb(0 0 0 / 0.3)); }
-.trophy text { font: 800 10px/1 var(--display); fill: #fff; stroke: rgb(0 0 0 / 0.35); stroke-width: 1.6px; paint-order: stroke; }
+.trophy { position: relative; display: block; width: 32px; height: 30px; margin: 0 auto; }
+.trophy img { display: block; width: 100%; height: 100%; }
+/* The place sits on the cup's round face, a little above the middle. */
+.trophy b { position: absolute; left: 0; right: 0; top: 4px; text-align: center; font-size: 16px; font-weight: 800; line-height: 1; color: #3B2A08; }
 
 .rank-table { margin-top: 12px; border-top: 1px solid var(--border); }
-.thead, .trow { display: grid; grid-template-columns: 30px 1fr 62px 62px; align-items: center; gap: 8px; padding: 0 12px; }
+.thead, .trow { display: grid; grid-template-columns: 32px 1fr 62px 62px; align-items: center; gap: 8px; padding: 0 12px; }
 .thead { height: 30px; color: var(--muted-fg); font-size: 10.5px; font-weight: 700; border-bottom: 1px solid var(--border); }
 .thead span:nth-child(3), .trow .val { text-align: right; }
 .thead span:nth-child(4) { text-align: right; }

@@ -456,17 +456,11 @@ function meCard(overview, board) {
     '<div class="place">' + place + '</div></div>'
 }
 
-/** First, second and third place: a gold, silver or bronze trophy with the place on it. */
+/** First, second and third place: a gold, silver or bronze trophy with the place written large on its cup. */
 function trophy(rank) {
-  const [light, dark] = TROPHY_COLORS[rank - 1]
-  return '<svg class="trophy" viewBox="0 0 28 28" width="30" height="30" role="img" aria-label="' + rank + '"><defs><linearGradient id="trophy-' + rank + '" x1="0" y1="0" x2="0" y2="1">' +
-    '<stop offset="0" stop-color="' + light + '"/><stop offset="1" stop-color="' + dark + '"/></linearGradient></defs>' +
-    '<path fill="url(#trophy-' + rank + ')" fill-rule="evenodd" d="' + TROPHY_PATH + '"/>' +
-    '<text x="14" y="13.4" text-anchor="middle">' + rank + '</text></svg>'
+  return '<span class="trophy" role="img" aria-label="' + rank + '"><img src="trophies/' + ['gold', 'silver', 'bronze'][rank - 1] + '.png" alt="">' +
+    '<b class="num">' + rank + '</b></span>'
 }
-const TROPHY_COLORS = [['#FBE38A', '#D69A12'], ['#E6EBF2', '#7D899A'], ['#F0BC8E', '#A5602E']]
-// A cup with two handles, a stem and a base, the handles cut out.
-const TROPHY_PATH = 'M7 3h14v2h3.5a1 1 0 0 1 1 1v2.5a5 5 0 0 1-4.6 5A7.5 7.5 0 0 1 15.5 18v2.5h3a1 1 0 0 1 1 1V25H8.5v-3.5a1 1 0 0 1 1-1h3V18a7.5 7.5 0 0 1-5.4-4.5A5 5 0 0 1 2.5 8.5V6a1 1 0 0 1 1-1H7zM7 7H4.5v1.5a3 3 0 0 0 2.6 3A7.6 7.6 0 0 1 7 10zm14 0v3a7.6 7.6 0 0 1-.1 1.5 3 3 0 0 0 2.6-3V7z'
 
 function change(entry) {
   if (entry.previousRank === null) return '<span class="change new">' + t.newEntry + '</span>'
