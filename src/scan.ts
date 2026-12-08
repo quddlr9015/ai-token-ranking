@@ -1,5 +1,5 @@
-// Reads the usage logs AI coding tools keep on this machine (Claude Code, Codex, OpenCode, Gemini CLI
-// and Qwen Code) and git history, and totals them per UTC day. Claude Code and Codex follow the herdr
+// Reads the usage logs AI coding tools keep on this machine (Claude Code, Codex, OpenCode, Gemini CLI,
+// Qwen Code and Aside) and git history, and totals them per UTC day. Claude Code and Codex follow the herdr
 // mod's counting rules, so both report one set of numbers for them.
 import { execFile, spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
@@ -10,7 +10,7 @@ import { homedir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { createInterface } from 'node:readline'
 import * as zlib from 'node:zlib'
-import type { Provider, UsageRow } from './pricing'
+import { modelMaker, type Provider, type UsageRow } from './pricing'
 
 const WINDOW_DAYS = 40
 const KEEP_DAYS = 60
@@ -230,6 +230,54 @@ async function sessionFiles(root: string, modifiedAfter: number): Promise<{ path
     }
   }
   return found
+}
+
+/**
+ * Aside keeps each chat in ~/.aside/u/<account>/sessions/<session>/messages.jsonl. It calls the AI itself with the
+ * user's Claude or ChatGPT subscription or its own credit, so none of it is in Claude Code's or Codex's logs.
+ */
+async function asideFiles(modifiedAfter: number): Promise<{ path: string; size: number }[]> {
+  const found: { path: string; size: number }[] = []
+  const accounts = join(homedir(), '.aside', 'u')
+  for (const account of await readdir(accounts).catch(() => [] as string[])) {
+    const sessions = join(accounts, account, 'sessions')
+    for (const session of await readdir(sessions).catch(() => [] as string[])) {
+      const path = join(sessions, session, 'messages.jsonl')
+      const info = await stat(path).catch(() => null)
+      if (info && info.mtimeMs >= modifiedAfter) found.push({ path, size: info.size })
+    }
+  }
+  return found
+}
+
+/**
+ * One Aside reply per line, with `usage: { input, output, cacheRead, cacheWrite, totalTokens }` where `input` leaves out
+ * the cached part and `output` takes in reasoning. Its maker's provider carries it: Claude models under Claude, Gemini
+ * under Gemini, the rest under Codex, which is what most Aside replies are.
+ */
+async function readAsideSession(ledger: Ledger, path: string, ripgrep: string | null): Promise<void> {
+  const lines = ripgrep
+    ? createInterface({ input: spawn(ripgrep, ['--no-config', '--no-messages', '-a', '-F', '-I', '--no-heading', '-N', '-e', '"totalTokens"', '--', path], { stdio: ['ignore', 'pipe', 'ignore'] }).stdout, crlfDelay: Infinity })
+    : createInterface({ input: createReadStream(path, { encoding: 'utf8' }), crlfDelay: Infinity })
+  for await (const line of lines) {
+    if (!line.includes('"totalTokens"')) continue
+    let message: Json
+    try {
+      message = JSON.parse(line)
+    } catch {
+      continue
+    }
+    const usage = message.usage
+    if (message.role !== 'assistant' || !usage || typeof message.model !== 'string' || typeof message.timestamp !== 'number') continue
+    const day = utcDay(message.timestamp)
+    const input = usage.input ?? 0
+    const cacheRead = usage.cacheRead ?? 0
+    const cacheWrite = usage.cacheWrite ?? 0
+    const maker = modelMaker(message.model)
+    const provider: Provider = maker === 'claude' ? 'claude' : maker === 'gemini' ? 'gemini' : 'codex'
+    const id = message.responseId ?? path + ':' + message.timestamp
+    addRow(ledger, 'a|' + id, day, provider, message.model, input + cacheRead + cacheWrite, [input, cacheRead, cacheWrite, 0, usage.output ?? 0])
+  }
 }
 
 /**
@@ -462,6 +510,11 @@ async function scanOnce(): Promise<ScanResult> {
   for (const [provider, root] of sessionRoots) {
     for (const file of await sessionFiles(root, modifiedAfter)) listed.set(file.path, { provider, size: file.size })
   }
+  const aside = new Set<string>()
+  for (const file of await asideFiles(modifiedAfter)) {
+    aside.add(file.path)
+    listed.set(file.path, { provider: 'codex', size: file.size })
+  }
 
   // Oldest path first, so an original session is recorded before a later file that replays it.
   const changed = [...listed.entries()].filter(([path, file]) => ledger.files[path] !== file.size).sort(([a], [b]) => a.localeCompare(b))
@@ -474,9 +527,11 @@ async function scanOnce(): Promise<ScanResult> {
   const readNext = async (): Promise<void> => {
     while (next < changed.length && Date.now() < deadline) {
       const [path, file] = changed[next++]!
-      const reading = file.provider === 'gemini' || file.provider === 'qwen'
-        ? readGeminiSession(ledger, file.provider, path)
-        : readLog(ledger, file.provider, path, cwds, ripgrep)
+      const reading = aside.has(path)
+        ? readAsideSession(ledger, path, ripgrep)
+        : file.provider === 'gemini' || file.provider === 'qwen'
+          ? readGeminiSession(ledger, file.provider, path)
+          : readLog(ledger, file.provider, path, cwds, ripgrep)
       await reading.catch(() => undefined)
       ledger.files[path] = file.size
       finished += 1
