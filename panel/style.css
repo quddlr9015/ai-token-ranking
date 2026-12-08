@@ -123,19 +123,19 @@ header { padding: 12px 14px 0; position: sticky; top: 0; background: var(--page)
 
 /* Record: profile */
 main > section.profile {
-  position: relative; overflow: hidden; margin: -12px -12px 0; padding: 16px 14px 14px; border: 0; border-bottom: 1px solid var(--border); border-radius: 0;
+  position: relative; overflow: hidden; margin: -12px -12px 0; padding: 12px 14px; border: 0; border-bottom: 1px solid var(--border); border-radius: 0;
   background: var(--hero);
 }
-.profile .ghost { position: absolute; inset: -18px -26px auto auto; opacity: 0.13; pointer-events: none; }
-.p-row { position: relative; display: flex; align-items: center; gap: 14px; }
-.profile .avatar { border-radius: 14px; box-shadow: 0 0 0 2px var(--border); font-size: 26px; }
+.profile .ghost { position: absolute; inset: -16px -22px auto auto; opacity: 0.13; pointer-events: none; }
+.p-row { position: relative; display: flex; align-items: center; gap: 12px; }
+.profile .avatar { border-radius: 12px; box-shadow: 0 0 0 2px var(--border); font-size: 22px; }
 .p-text { min-width: 0; }
-.p-name { font-size: 20px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.2; overflow-wrap: anywhere; }
+.p-name { font-size: 18px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.2; overflow-wrap: anywhere; }
 .seasons { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px; }
 .season { display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px 2px 4px; border-radius: 5px; background: var(--tint); color: var(--fg-2); font-size: 11px; }
-.update-row { position: relative; display: flex; align-items: center; gap: 10px; margin-top: 16px; min-width: 0; }
+.update-row { position: relative; display: flex; align-items: center; gap: 8px; margin-top: 6px; min-width: 0; }
 .update {
-  display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 14px; flex: none;
+  display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 10px; flex: none; font-size: 12px;
   border: 0; border-radius: 7px; background: var(--accent); color: #fff; font-weight: 750; cursor: pointer;
 }
 .update:hover:not(:disabled) { background: var(--accent-hover); }
@@ -144,14 +144,11 @@ main > section.profile {
 .updated { color: var(--muted-fg); font-size: 12px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Record: tier */
-.tier { display: grid; grid-template-columns: 60px 1fr auto; align-items: center; gap: 12px; }
-.tier-name { font-size: 17px; font-weight: 800; letter-spacing: -0.01em; }
+.tier { display: grid; grid-template-columns: 44px 1fr auto; align-items: center; gap: 10px; }
+.tier-name { font-size: 15px; font-weight: 800; letter-spacing: -0.01em; line-height: 1.2; }
 .tier-sub { color: var(--fg-2); }
-.tier-sub .num { font-size: 16px; font-weight: 700; color: var(--fg); }
-.tier-place { text-align: right; }
-.tier-place .num { display: block; font-size: 28px; font-weight: 800; line-height: 1; }
-.tier-place small { color: var(--muted-fg); font-size: 11px; }
-.progress { margin-top: 12px; }
+.tier-sub .num { font-size: 14px; font-weight: 700; color: var(--fg); }
+.progress { margin-top: 8px; }
 .progress-track { height: 6px; border-radius: 3px; background: var(--card); overflow: hidden; }
 .progress-track i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--tier-dim), var(--tier)); }
 .progress-text { display: flex; justify-content: space-between; gap: 8px; margin-top: 6px; color: var(--muted-fg); font-size: 11.5px; }
@@ -159,43 +156,41 @@ main > section.profile {
 
 /* Record: today, this week, this month */
 .sum-figures { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-.sum-figures div { min-width: 0; padding: 8px 10px; border-radius: 8px; background: var(--card); }
+.sum-figures div { min-width: 0; padding: 6px 9px; border-radius: 8px; background: var(--card); }
 .sum-figures small { display: block; color: var(--muted-fg); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.sum-figures .num { display: block; margin-top: 2px; font-size: 22px; font-weight: 800; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.sum-figures small.num { margin-top: 3px; font-size: 13px; font-weight: 600; line-height: 1.2; color: var(--fg-2); }
+.sum-figures .num { display: block; margin-top: 1px; font-size: 19px; font-weight: 800; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sum-figures small.num { margin-top: 1px; font-size: 12px; font-weight: 600; line-height: 1.2; color: var(--fg-2); }
 
 /* Record: the last 30 days */
-.legend { display: flex; gap: 10px; color: var(--muted-fg); font-size: 11px; font-weight: 600; }
-.chart-total { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
-.chart-total .num { font-size: 24px; font-weight: 800; line-height: 1.1; }
-.chart-total small { color: var(--muted-fg); font-size: 13px; }
-.chart { display: flex; align-items: flex-end; gap: 2px; height: 110px; margin-top: 12px; }
+.legend { display: flex; gap: 8px; min-width: 0; overflow: hidden; white-space: nowrap; color: var(--muted-fg); font-size: 11px; font-weight: 600; }
+.legend b { color: var(--fg-2); font-weight: 700; }
+.chart-total { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+.chart-total .num { font-size: 16px; font-weight: 800; line-height: 1.1; color: var(--fg); }
+.chart-total small { color: var(--muted-fg); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chart-card > h2 { margin: 12px 0 8px; }
+.standing { display: flex; align-items: center; gap: 4px; margin-top: 3px; font-size: 12px; white-space: nowrap; overflow: hidden; }
+.standing .muted { overflow: hidden; text-overflow: ellipsis; }
+.profile .progress { position: relative; margin-top: 10px; }
+.profile .progress-track { background: var(--tint); }
+.chart { display: flex; align-items: flex-end; gap: 2px; height: 56px; }
 .bar { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column-reverse; gap: 1px; }
 /* Each maker's part lightens toward its top; the top part of a bar gets the rounded corners. */
 .bar > span { flex: none; background: linear-gradient(to top, var(--c), color-mix(in srgb, var(--c) 72%, #fff)); }
 .bar > span:last-child { border-radius: 3px 3px 0 0; }
 .bar:hover > span { filter: brightness(1.1) saturate(1.1); }
 .bar.empty::after { content: ""; height: 2px; background: var(--track); }
-.axis { display: flex; justify-content: space-between; gap: 8px; margin-top: 6px; color: var(--muted-fg); font-size: 11px; }
+.axis { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 5px; color: var(--muted-fg); font-size: 11px; white-space: nowrap; }
 
 .tier-label { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; }
 .emblem { flex: none; object-fit: contain; }
 .emblem.unranked { filter: grayscale(1) brightness(0.75); opacity: 0.55; }
 
-.model-chip {
-  width: 32px; height: 32px; border-radius: 8px; display: grid; place-items: center; flex: none;
-  font: 800 13px/1 var(--display); letter-spacing: 0.02em; color: #fff; background: var(--m, var(--card)); box-shadow: inset 0 -2px 0 rgb(0 0 0 / 0.2);
-}
-
-/* Record: models */
-.model-row { display: grid; grid-template-columns: 32px 1fr auto; align-items: center; gap: 9px; padding: 6px 0; }
-.model-row + .model-row { border-top: 1px solid var(--edge); }
-.model-text { min-width: 0; }
-.model-row strong { display: block; font-weight: 700; font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.model-row small { color: var(--muted-fg); font-size: 12px; }
-.model-row .meter { margin-top: 6px; height: 4px; }
-.model-row .right { text-align: right; }
-.model-row .right .num { display: block; font-size: 16px; font-weight: 700; }
+/* Record: models, a line each */
+.model-row { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) 50px 50px 30px; align-items: center; gap: 8px; height: 22px; }
+.model-row strong { font-weight: 650; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.model-row .meter { margin-top: 0; height: 4px; }
+.model-row .num { text-align: right; font-size: 13px; font-weight: 700; }
+.model-row small { text-align: right; color: var(--muted-fg); font-size: 12px; }
 
 /* Footer */
 footer {

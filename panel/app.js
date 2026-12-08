@@ -232,14 +232,7 @@ const rankText = (rank) => t.rank(count(rank))
 const monthLong = (day) => new Date(day + 'T00:00:00Z').toLocaleDateString(language, { month: 'long', timeZone: 'UTC' })
 const monthShort = (day) => new Date(day + 'T00:00:00Z').toLocaleDateString(language, { month: 'short', timeZone: 'UTC' })
 
-/** Two letters for a model: its line (Opus, Sonnet, Codex…) or else its first two letters. */
-function modelChip(model, family) {
-  const line = MODEL_LINES.find((name) => model.includes(name)) ?? model
-  return '<span class="model-chip" style="--m:' + familyColor(family) + '" title="' + esc(model) + '">' + esc(line.slice(0, 1).toUpperCase() + line.slice(1, 2)) + '</span>'
-}
-const MODEL_LINES = ['opus', 'sonnet', 'haiku', 'codex', 'gpt', 'gemini', 'grok', 'deepseek', 'qwen', 'kimi', 'glm', 'mistral', 'llama']
-
-/** The profile: picture, name, the tiers of the last three saved seasons, and the button that scans and uploads again. */
+/** The profile: picture, name, the tiers of the last three saved seasons, and under the name the button that scans and uploads again. */
 function profileHeader(overview) {
   const account = overview.account
   const ownFlag = account.showFlag && account.shareCountry ? loginFlag(account.country) : ''
@@ -248,61 +241,64 @@ function profileHeader(overview) {
     return '<span class="season">' + emblem(past, 16) + esc(monthShort(month.season + '-01')) + ' ' + tierName(past) + '</span>'
   }).join('')
   const busy = overview.scanning
+  const standing = seasonStanding()
   // The picture opens the profile picture window; an image dropped on it is uploaded. The pencil by the name turns it into a field.
   const name = state.editingLogin ? loginForm(account) : '<div class="p-name">' + esc(account.login) + ownFlag +
     '<button class="icon-button p-edit" data-action="login-edit" aria-label="' + esc(t.editLogin) + '" title="' + esc(t.editLogin) + '">' + icon('pencil', 13) + '</button>' +
     '<button class="icon-button p-account" data-action="account-panel" aria-label="' + esc(t.accountSettings) + '" title="' + esc(t.accountSettings) + '">' + icon('settings', 15) + '</button></div>'
-  return '<section class="profile">' + emblem(tierFor(account.login), 150, 'ghost') +
+  return '<section class="profile">' + emblem(tierFor(account.login), 120, 'ghost') +
     '<div class="p-row"><button class="avatar-edit avatar-drop" data-action="avatar-picker" title="' + esc(t.avatarTitle + ' · ' + t.avatarDrop) + '" aria-label="' + esc(t.avatarTitle) + '">' +
-    avatar(account.login, 64, account.avatarUrl) + '<span class="avatar-edit-badge">' + icon('pencil', 12) + '</span></button>' +
-    '<div class="p-text">' + name +
-    (seasons ? '<div class="seasons">' + seasons + '</div>' : '') + '</div></div>' +
-    '<div class="update-row"><button class="update" data-action="refresh"' + (busy ? ' disabled aria-busy="true"' : '') + '>' +
+    avatar(account.login, 52, account.avatarUrl) + '<span class="avatar-edit-badge">' + icon('pencil', 11) + '</span></button>' +
+    '<div class="p-text">' + name + standing.line +
+    (seasons ? '<div class="seasons">' + seasons + '</div>' : '') +
+    (state.editingLogin ? '' : '<div class="update-row"><button class="update" data-action="refresh"' + (busy ? ' disabled aria-busy="true"' : '') + '>' +
     icon('refresh', 13) + (busy ? t.updating : t.updateRecord) + '</button>' +
-    '<span class="updated">' + esc(statusText(overview)) + '</span></div></section>'
+    '<span class="updated">' + esc(statusText(overview)) + '</span></div>') + '</div></div>' + standing.progress + '</section>'
 }
 
 /**
- * This month's tier from the place on the worldwide board, the share of the board at or above it, and the way to
- * the next tier: the tokens of whoever holds that tier's lowest place when the board lists them, else that place.
+ * This month's tier for the profile: a line with the tier, the place and the share of the board at or above it, and a bar
+ * to the next tier, whose goal is the tokens of whoever holds that tier's lowest place when the board lists them, else that place.
  */
-function tierCard(overview) {
+function seasonStanding() {
   const season = state.season
   const mine = season?.mine
-  const head = '<h2>' + t.season(monthLong(todayUtc())) + '<small>' + t.globalLeague + '</small></h2>'
-  const monthTokens = mine?.tokens ?? overview.month.tokens
-  const sub = '<div class="tier-sub">' + t.tokensUnit('<span class="num">' + tokens(monthTokens) + '</span>') + '</div>'
-  if (!mine?.rank) {
-    return '<section class="card">' + head + '<div class="tier">' + emblem(null, 60) + '<div><div class="tier-name muted">' + t.unrankedTier + '</div>' + sub + '</div></div>' +
-      '<p class="card-note">' + (overview.account ? t.unrankedNote : t.unrankedSignIn) + '</p></section>'
-  }
+  // How tiers work shows on hover, to keep the profile short.
+  if (!mine?.rank) return { line: '<div class="standing" title="' + esc(t.unrankedNote) + '">' + emblem(null, 16) + '<span class="muted">' + t.unrankedTier + '</span></div>', progress: '' }
   const tier = tierOf(mine.rank, season.participants)
   const share = Math.max(0.1, Math.round((mine.rank / season.participants) * 1000) / 10)
-  let progress = '<div class="progress-text"><span>' + t.topTier + '</span></div>'
-  if (tier < TIERS.length - 1) {
-    const here = tierCutoff(tier, season.participants)
-    const target = tierCutoff(tier + 1, season.participants)
-    const filled = here === target ? 1 : (here - mine.rank + 1) / (here - target + 1)
-    const holder = season.entries.find((entry) => entry.rank === target)
-    const goal = holder ? t.toNextTier('<b>' + tierName(tier + 1) + '</b>', tokens(Math.max(0, holder.tokens - mine.tokens))) : t.toNextTierRank('<b>' + tierName(tier + 1) + '</b>', count(target))
-    progress = '<div class="progress" style="--tier:' + tierColor(tier + 1) + ';--tier-dim:' + tierColor(tier) + '"><div class="progress-track"><i style="width:' + filled * 100 + '%"></i></div>' +
-      '<div class="progress-text"><span>' + goal + '</span><span class="num">' + rankText(target) + '</span></div></div>'
-  }
-  return '<section class="card">' + head + '<div class="tier">' + emblem(tier, 60) +
-    '<div><div class="tier-name" style="color:' + tierColor(tier) + '">' + tierName(tier) + '</div>' + sub + '</div>' +
-    '<div class="tier-place"><span class="num">' + rankText(mine.rank) + '</span><small>' + t.of(count(season.participants)) + ' · ' + t.topShare(share) + '</small></div></div>' +
-    progress + '<p class="card-note">' + t.tierRule + '</p></section>'
+  const line = '<div class="standing" title="' + esc(t.tierRule) + '">' + emblem(tier, 16) + '<b style="color:' + tierColor(tier) + '">' + tierName(tier) + '</b>' +
+    '<span class="muted">· ' + t.season(monthLong(todayUtc())) + ' <b class="num">' + rankText(mine.rank) + '</b> · ' + t.topShare(share) + '</span></div>'
+  if (tier === TIERS.length - 1) return { line, progress: '' }
+  const here = tierCutoff(tier, season.participants)
+  const target = tierCutoff(tier + 1, season.participants)
+  const filled = here === target ? 1 : (here - mine.rank + 1) / (here - target + 1)
+  const holder = season.entries.find((entry) => entry.rank === target)
+  const goal = holder ? t.toNextTier('<b>' + tierName(tier + 1) + '</b>', tokens(Math.max(0, holder.tokens - mine.tokens))) : t.toNextTierRank('<b>' + tierName(tier + 1) + '</b>', count(target))
+  const progress = '<div class="progress" style="--tier:' + tierColor(tier + 1) + ';--tier-dim:' + tierColor(tier) + '"><div class="progress-track"><i style="width:' + filled * 100 + '%"></i></div>' +
+    '<div class="progress-text"><span>' + goal + '</span><span class="num">' + rankText(target) + '</span></div></div>'
+  return { line, progress }
+}
+
+/** Before signing in: this month's tokens, and that signing in gives a tier. */
+function tierCard(overview) {
+  return '<section class="card"><h2 title="' + esc(t.tierRule) + '">' + t.season(monthLong(todayUtc())) + '<small>' + t.globalLeague + '</small></h2>' +
+    '<div class="tier">' + emblem(null, 44) + '<div><div class="tier-name muted">' + t.unrankedTier + '</div>' +
+    '<div class="tier-sub">' + t.tokensUnit('<span class="num">' + tokens(overview.month.tokens) + '</span>') + '</div></div></div>' +
+    '<p class="card-note">' + t.unrankedSignIn + '</p></section>'
 }
 
 /** Today, this week and this month: the cost large, the tokens under it. */
-function figuresCard(overview) {
+function figures(overview) {
   const figure = (label, totals) => '<div><small>' + label + '</small><span class="num">' + money(totals.cost) + '</span>' +
     '<small class="num">' + t.tokensUnit(tokens(totals.tokens)) + '</small></div>'
-  return '<section class="card"><div class="sum-figures">' + figure(t.today, overview.today) + figure(t.thisWeek, overview.week) +
-    figure(t.thisMonth, overview.month) + '</div></section>'
+  return '<div class="sum-figures">' + figure(t.today, overview.today) + figure(t.thisWeek, overview.week) + figure(t.thisMonth, overview.month) + '</div>'
 }
 
-/** The last 30 days as one bar a day, split by AI maker; by cost, or by tokens while there is no price table. */
+/**
+ * The last 30 days as one bar a day, split by AI maker; by cost, or by tokens while there is no price table.
+ * The total sits in the title line, and for people who use more than one maker the legend gives each one's share.
+ */
 function chartCard(overview) {
   const days = overview.recent
   const byCost = days.some((day) => Object.values(day.families).some((usage) => usage.cost > 0))
@@ -318,48 +314,39 @@ function chartCard(overview) {
     return '<div class="bar" title="' + esc(title) + '">' + segments.map((family) =>
       '<span style="height:' + (measure(day.families[family]) / peak) * 100 + '%;--c:' + familyColor(family) + '"></span>').join('') + '</div>'
   }).join('')
+  const mixTotal = Math.max(1, overview.mix.reduce((total, part) => total + part.tokens, 0))
   // One maker needs no legend.
-  const legend = order.length > 1 ? '<span class="legend">' + order.map((family) => '<span>' + familyDot(family) + familyLabel(family) + '</span>').join('') + '</span>' : ''
-  return '<section class="card"><h2>' + t.last30 + legend + '</h2>' +
-    '<div class="chart-total"><span class="num">' + money(overview.last30.cost) + '</span><small>' +
+  const legend = order.length > 1
+    ? '<span class="legend">' + overview.mix.map((part) => '<span>' + familyDot(part.family) + familyLabel(part.family) + ' <b class="num">' + Math.round((part.tokens / mixTotal) * 100) + '%</b></span>').join('') + '</span>'
+    : '<span></span>'
+  return '<section class="card chart-card">' + figures(overview) + '<h2>' + t.last30 +
+    '<span class="chart-total"><span class="num">' + money(overview.last30.cost) + '</span><small>' +
     // Commits only mean something to people who code on GitHub, so only they see them.
     (overview.account && signedInWithGitHub(overview.account)
       ? t.last30Detail(tokens(overview.last30.tokens), count(overview.last30.commits))
-      : t.tokensUnit(tokens(overview.last30.tokens))) + '</small></div>' +
+      : t.tokensUnit(tokens(overview.last30.tokens))) + '</small></span></h2>' +
     '<div class="chart">' + bars + '</div>' +
-    '<div class="axis"><span>' + shortDay(days[0].day) + '</span><span>' + t.peak(byCost ? money(peak) : tokens(peak)) + '</span><span>' + t.todayAxis + '</span></div></section>'
+    '<div class="axis"><span>' + shortDay(days[0].day) + '</span>' + legend + '<span>' + t.todayAxis + '</span></div></section>'
 }
 
-/** Each AI maker's share of the last 30 days, for people who use more than one. */
-function mixCard(overview) {
-  if (overview.mix.length < 2) return ''
-  const total = Math.max(1, overview.mix.reduce((sum, part) => sum + part.tokens, 0))
-  const parts = overview.mix.map((part) => ({ ...part, share: part.tokens / total }))
-  const lines = parts.map((part) =>
-    '<div class="mix-line">' + familyDot(part.family) + '<span class="name">' + familyLabel(part.family) + '</span>' +
-    '<span class="tokens num">' + tokens(part.tokens) + '</span><span class="cost num">' + money(part.cost) + '</span>' +
-    '<span class="share num">' + Math.round(part.share * 100) + '%</span></div>').join('')
-  return '<section class="card"><h2>' + t.aiMix + '</h2>' + stackBar(parts, 'split big') + '<div class="mix">' + lines + '</div></section>'
-}
-
-/** The models used most over the last 30 days, each with its share. */
+/** The models used most over the last 30 days, a line each: name, share bar, tokens, cost and share. */
 function modelsCard(overview) {
   const total = Math.max(1, overview.last30.tokens)
   const rows = overview.topModels.map((model) => {
     const share = (model.tokens / total) * 100
-    return '<div class="model-row">' + modelChip(model.model, model.family) + '<div class="model-text"><strong>' + esc(model.model) + '</strong>' +
-      '<div class="meter"><span style="width:' + share + '%;background:' + familyColor(model.family) + '"></span></div></div>' +
-      '<div class="right"><span class="num">' + tokens(model.tokens) + '</span><small class="num">' + money(model.cost) + ' · ' + Math.round(share) + '%</small></div></div>'
+    return '<div class="model-row"><strong title="' + esc(model.model) + '">' + esc(model.model) + '</strong>' +
+      '<div class="meter"><span style="width:' + share + '%;background:' + familyColor(model.family) + '"></span></div>' +
+      '<span class="num">' + tokens(model.tokens) + '</span><small class="num">' + money(model.cost) + '</small><small class="num">' + Math.round(share) + '%</small></div>'
   }).join('')
   return '<section class="card"><h2>' + t.topModels + '</h2>' + (rows || '<div class="empty-text small">' + t.noUsage + '</div>') + '</section>'
 }
 
 /** How much the user uses and on what, then where they stand this month. */
 function recordTab(overview) {
-  const usage = figuresCard(overview) + chartCard(overview) + modelsCard(overview) + mixCard(overview)
+  const usage = chartCard(overview) + modelsCard(overview)
   if (!overview.account) return signInCard(overview) + usage + tierCard(overview)
   const error = state.seasonError ? notice(t.boardFailed, state.seasonError, 'error') : ''
-  return profileHeader(overview) + usage + error + tierCard(overview)
+  return profileHeader(overview) + error + usage
 }
 
 // ---- Ranking ----
