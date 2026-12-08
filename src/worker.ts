@@ -617,7 +617,8 @@ export default function activate(orca: OrcaWorkerApi): void {
         participants: reply.participants,
         entries: reply.entries.map(boardEntry),
         countries: [],
-        mine: standingOf(reply.mine)
+        mine: standingOf(reply.mine),
+        thresholds: null
       }
       return result
     }
@@ -628,6 +629,8 @@ export default function activate(orca: OrcaWorkerApi): void {
         period: { from: string; to: string }; participants: number; entries: ServerEntry[]
         // Absent on servers from before country boards.
         countries?: { country: string; participants: number }[]
+        // Absent on servers from before token thresholds.
+        thresholds?: number[] | null
       }>('GET', '/v1/leaderboard?' + query),
       sessionToken
         ? request<Standing>('GET', '/v1/me?' + query, { token: sessionToken }).catch(() => null)
@@ -639,7 +642,8 @@ export default function activate(orca: OrcaWorkerApi): void {
       participants: board.participants,
       entries: board.entries.map(boardEntry),
       countries: board.countries ?? [],
-      mine: mine && standingOf(mine)
+      mine: mine && standingOf(mine),
+      thresholds: board.thresholds ?? null
     }
     return result
   }
@@ -652,13 +656,13 @@ export default function activate(orca: OrcaWorkerApi): void {
   })
 
   orca.panels.handle('seasons.get', async () => {
-    const reply = await request<{ seasons: { season: string; rank: number; participants: number }[] }>(
+    const reply = await request<{ seasons: { season: string; rank: number; participants: number; tier?: number | null }[] }>(
       'GET', '/v1/me/seasons', { token: await signedIn() }
     ).catch((failure) => {
       if (failure instanceof ApiError && failure.status === 404) return { seasons: [] }
       throw failure
     })
-    return reply.seasons.map(({ season, rank, participants }) => ({ season, rank, participants }))
+    return reply.seasons.map(({ season, rank, participants, tier }) => ({ season, rank, participants, tier: tier ?? null }))
   })
 
   orca.panels.handle('league.create', async ({ name }: { name: string }) => {

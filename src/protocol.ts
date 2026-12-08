@@ -123,6 +123,11 @@ export type Board = {
   /** Countries with people showing their flag on this board, most people first, for picking one. */
   countries: { country: string; participants: number }[]
   mine: { rank: number | null; tokens: number; cost: number; commits: number } | null
+  /**
+   * On a month's board, that season's token minimums for Iron to Diamond ([0, bronze, …, diamond]); null when the
+   * season goes by place alone, as December 2026 does, and on other boards.
+   */
+  thresholds: number[] | null
 }
 
 export type CountryEntry = {
@@ -158,7 +163,7 @@ declare module 'orca' {
      * The user's past seasons as the server saved them on the 3rd of the next month, newest first; [] on servers
      * from before seasons were saved. A season is a UTC month ("YYYY-MM"), December 2026 the first.
      */
-    'seasons.get': { output: { season: string; rank: number; participants: number }[] }
+    'seasons.get': { output: { season: string; rank: number; participants: number; tier: number | null }[] }
     'league.create': { input: { name: string }; output: League }
     /** Joins with an invite code or invite link; fails with "no_league", "league_full" or "too_many_leagues". */
     'league.join': { input: { code: string }; output: League }

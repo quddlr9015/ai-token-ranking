@@ -251,7 +251,8 @@ function profileHeader(overview) {
   const account = overview.account
   const ownFlag = account.showFlag && account.shareCountry ? loginFlag(account.country) : ''
   const seasons = (state.pastMonths ?? []).map((month) => {
-    const past = tierOf(month.rank, month.participants)
+    // The server saves the tier a season ended on; seasons saved before it did go by place.
+    const past = month.tier ?? tierOf(month.rank, month.participants)
     return '<span class="season">' + emblem(past, 16) + esc(monthShort(month.season + '-01')) + ' ' + tierName(past) + '</span>'
   }).join('')
   const standing = seasonStanding()
