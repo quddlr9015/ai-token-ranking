@@ -305,8 +305,8 @@ function tierTable() {
   const mine = season?.mine
   const own = mine ? seasonTier(mine.tokens, mine.rank, season) : null
   const rule = (tier) => {
-    if (tier > DIAMOND) return t.tierTopRule(Math.round(TIERS[tier].top * 100))
     if (!season?.thresholds) return t.topShare(Math.round(TIERS[tier].top * 100))
+    if (tier > DIAMOND) return t.tierTopRule(Math.round(TIERS[tier].top * 100))
     return tier === 0 ? t.tierIronRule : t.tierAtLeast(tokens(season.thresholds[tier]))
   }
   const rows = TIERS.map((_, tier) => tier).reverse().map((tier) =>
