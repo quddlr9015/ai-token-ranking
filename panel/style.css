@@ -413,7 +413,6 @@ img.avatar { object-fit: cover; background: var(--card); }
 .account-panel .login-form .input { flex: 1; min-width: 0; }
 .account-panel { gap: 14px; }
 .account-panel > .stack + .stack { padding-top: 14px; border-top: 1px solid var(--edge); }
-.picker-label { color: var(--fg-2); font-size: 12px; font-weight: 700; }
 .picker > .segmented { align-self: flex-start; }
 .picker > .button { align-self: flex-start; }
 .picker-backdrop {
@@ -436,7 +435,7 @@ img.avatar { object-fit: cover; background: var(--card); }
 .player-stats b { font-size: 17px; }
 .player-card .button { width: 100%; justify-content: center; margin-top: 4px; }
 .player-card .handle { opacity: 0.75; font-weight: 600; margin-left: 2px; }
-.avatar-templates { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.avatar-templates { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
 
 /* Leagues */
 .league-head { display: flex; flex-direction: column; gap: 6px; padding: 0 2px; }
@@ -445,12 +444,17 @@ img.avatar { object-fit: cover; background: var(--card); }
 .league-pick .select { width: 100%; }
 .picker-divider { border-top: 1px solid var(--edge); }
 .danger-row { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
-.avatar-templates button {
-  padding: 0; aspect-ratio: 1; border: none; border-radius: 24%; overflow: hidden; cursor: pointer; background: var(--card);
-  transition: transform 0.12s ease;
+.avatar-tile {
+  position: relative; display: grid; place-items: center; padding: 0; aspect-ratio: 1; border: none; border-radius: 24%;
+  overflow: hidden; cursor: pointer; background: var(--card); color: var(--fg-2); transition: transform 0.12s ease;
 }
-.avatar-templates button:hover { transform: scale(1.08); }
-.avatar-templates img { width: 100%; height: 100%; display: block; }
+.avatar-tile:hover { transform: scale(1.08); }
+.avatar-tile img, .avatar-tile .avatar { width: 100% !important; height: 100% !important; display: block; border-radius: 0; }
+/* Uploading your own: a + in a dashed square. */
+.avatar-tile.upload { border: 1.5px dashed var(--border); background: none; }
+.avatar-tile.upload:hover { border-color: var(--accent); color: var(--accent-text); }
+.avatar-tile.chosen { box-shadow: inset 0 0 0 2px var(--accent); }
+.avatar-tile-badge { position: absolute; right: 2px; bottom: 2px; width: 16px; height: 16px; border-radius: 50%; display: grid; place-items: center; background: var(--surface); color: var(--fg); }
 .login-form { display: flex; flex-direction: column; gap: 6px; padding-top: 12px; border-top: 1px solid var(--edge); }
 .login-form .title { font-weight: 600; }
 .login-form .line { display: flex; gap: 8px; }

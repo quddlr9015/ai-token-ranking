@@ -117,7 +117,7 @@ const providerIcon = (provider, size = 15) => (provider === 'google'
   : icon('github', size))
 /** Same rule as the server: 3 to 39 letters, digits and hyphens, a letter or digit at each end. */
 /** The server's rule: 2 to 39 letters of any language, digits and hyphens, starting and ending with a letter or digit. */
-const LOGIN_PATTERN = /^[\p{L}\p{N}][\p{L}\p{M}\p{N}-]{0,37}[\p{L}\p{M}\p{N}]$/u
+const LOGIN_PATTERN = /^[\p{L}\p{N}](?:[\p{L}\p{M}\p{N}_-]| (?! )){0,37}[\p{L}\p{M}\p{N}]$/u
 
 /** Text from the worker or the server goes into the page only through this. */
 const esc = (value) =>
@@ -760,22 +760,26 @@ function profileCard(overview) {
     loginForm(account) + '</section>'
 }
 
-/** The ready-made pictures in a window over the panel; picking one or clicking outside closes it. */
+/**
+ * The picture window: one grid with uploading your own first, then your sign-in picture (GitHub's when linked, else
+ * Google's) and the ready-made characters. Picking one or clicking outside closes it.
+ */
 function avatarPicker() {
   const account = state.overview.account
-  // The sign-in picture is GitHub's when a GitHub sign-in is linked, else Google's.
   const pictureFrom = signedInWithGitHub(account) ? 'github' : 'google'
-  const choices = [['github', PROVIDER_NAMES[pictureFrom]], ['custom', t.avatarCustom, !account.hasCustomAvatar], ['initials', t.avatarInitials]]
+  const signInPicture = account.githubAvatarUrl
+    ? '<button class="avatar-tile' + (account.avatarChoice === 'github' ? ' chosen' : '') + '" data-action="avatar-choice" data-value="github" title="' + esc(t.avatarFrom(PROVIDER_NAMES[pictureFrom])) + '" aria-label="' + esc(t.avatarFrom(PROVIDER_NAMES[pictureFrom])) + '">' +
+      avatar(account.login, 48, account.githubAvatarUrl) + '<span class="avatar-tile-badge">' + providerIcon(pictureFrom, 11) + '</span></button>'
+    : ''
   return '<div class="picker-backdrop"><div class="picker" role="dialog" aria-modal="true" aria-label="' + esc(t.avatarTitle) + '">' +
     '<div class="picker-head">' + t.avatarTitle +
     '<button class="icon-button" data-action="overlay-close" aria-label="' + t.close + '">' + icon('close', 15) + '</button></div>' +
-    segmented('avatar-choice', choices, account.avatarChoice) +
-    '<div class="picker-label">' + t.avatarTemplates + '</div>' +
-    '<div class="avatar-templates">' + AVATAR_TEMPLATES.map((name) =>
-      '<button data-action="avatar-template" data-value="' + name + '"><img src="avatars/' + name + '.jpg" alt=""></button>'
-    ).join('') + '</div>' +
-    '<label class="button">' + t.avatarChoose + '<input type="file" accept="image/png,image/jpeg,image/webp" data-change="avatar-file" hidden></label>' +
-    '<div class="muted small">' + t.avatarHint + '</div></div></div>'
+    '<div class="avatar-templates">' +
+    '<label class="avatar-tile upload avatar-drop" title="' + esc(t.avatarChoose + ' · ' + t.avatarDrop) + '" aria-label="' + esc(t.avatarChoose) + '">' + icon('plus', 20) +
+    '<input type="file" accept="image/png,image/jpeg,image/webp" data-change="avatar-file" hidden></label>' +
+    signInPicture +
+    AVATAR_TEMPLATES.map((name) => '<button class="avatar-tile" data-action="avatar-template" data-value="' + name + '"><img src="avatars/' + name + '.jpg" alt=""></button>').join('') +
+    '</div><div class="muted small">' + t.avatarHint + '</div></div></div>'
 }
 
 /** The account window over the Usage tab: the username, the sign-ins, and signing out or deleting the account. */
@@ -1252,7 +1256,10 @@ const ACTIONS = {
   'toggle-country': () => run('account.set', { shareCountry: !state.overview.account.shareCountry }),
   'toggle-alerts': () => run('alerts.set', { on: !state.overview.alerts }),
   'toggle-flag': () => run('account.set', { showFlag: !state.overview.account.showFlag }),
-  'avatar-choice': (value) => run('avatar.set', { choice: value }),
+  'avatar-choice': (value) => {
+    state.avatarPicker = false
+    return run('avatar.set', { choice: value })
+  },
   'avatar-picker': () => { state.avatarPicker = true; render() },
   dropdown: (name) => {
     state.openDropdown = state.openDropdown === name ? null : name
