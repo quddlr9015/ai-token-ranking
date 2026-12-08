@@ -19,7 +19,7 @@ const ORCA_CLIS = ['orca', '/usr/local/bin/orca', '/Applications/Orca.app/Conten
 /** The plugin's key from a catalog or a Git URL install, then from a local folder. */
 const PLUGIN_KEYS = ['quddlr9015.ai-token-ranking', 'local.ai-token-ranking']
 /** This plugin's version; keep it equal to "version" in orca-plugin.json, which a release changes. */
-const PLUGIN_VERSION = '1.13.2'
+const PLUGIN_VERSION = '1.13.3'
 
 /** -1, 0 or 1 as version a ("x.y.z") is older than, the same as or newer than b. */
 function compareVersions(a: string, b: string): number {
