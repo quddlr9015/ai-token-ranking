@@ -69,6 +69,11 @@ html:not(.dark):not([data-theme="dark"]), html[data-theme="light"] {
 
 * { box-sizing: border-box; }
 html, body { margin: 0; }
+/*
+ * The scrollbar's room is kept even when nothing scrolls. Where scrollbars take room (Windows), a page about as tall as the
+ * window otherwise flickers: the scrollbar narrows the map, which grows taller, and the page fits again without it.
+ */
+html { scrollbar-gutter: stable; }
 body {
   color: var(--fg);
   background: var(--page);
