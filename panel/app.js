@@ -456,17 +456,17 @@ function meCard(overview, board) {
     '<div class="place">' + place + '</div></div>'
 }
 
-/** First, second and third from the left, each with their tier emblem. */
-function podium(entries, me) {
-  return '<div class="podium">' + [0, 1, 2].map((index) => {
-    const entry = entries[index]
-    const tier = tierFor(entry.login)
-    return '<div class="pod ' + ['first', 'second', 'third'][index] + (entry.login === me ? ' self' : '') + '"' + playerAction(entry) + '><span class="pos num">' + entry.rank + '</span>' +
-      (tier === null ? '<span class="emblem-space"></span>' : emblem(tier, 72)) + '<div class="face">' + avatar(entry.login, index === 0 ? 44 : 38, entry.avatarUrl) + '</div>' +
-      '<strong>' + esc(entry.login) + loginFlag(entry.country) + '</strong><span class="amount num">' + tokens(entry.tokens) + '</span>' +
-      (tier === null ? '' : '<small style="color:' + tierColor(tier) + '">' + tierName(tier) + '</small>') + '</div>'
-  }).join('') + '</div>'
+/** First, second and third place: a gold, silver or bronze trophy with the place on it. */
+function trophy(rank) {
+  const [light, dark] = TROPHY_COLORS[rank - 1]
+  return '<svg class="trophy" viewBox="0 0 28 28" width="30" height="30" role="img" aria-label="' + rank + '"><defs><linearGradient id="trophy-' + rank + '" x1="0" y1="0" x2="0" y2="1">' +
+    '<stop offset="0" stop-color="' + light + '"/><stop offset="1" stop-color="' + dark + '"/></linearGradient></defs>' +
+    '<path fill="url(#trophy-' + rank + ')" fill-rule="evenodd" d="' + TROPHY_PATH + '"/>' +
+    '<text x="14" y="13.4" text-anchor="middle">' + rank + '</text></svg>'
 }
+const TROPHY_COLORS = [['#FBE38A', '#D69A12'], ['#E6EBF2', '#7D899A'], ['#F0BC8E', '#A5602E']]
+// A cup with two handles, a stem and a base, the handles cut out.
+const TROPHY_PATH = 'M7 3h14v2h3.5a1 1 0 0 1 1 1v2.5a5 5 0 0 1-4.6 5A7.5 7.5 0 0 1 15.5 18v2.5h3a1 1 0 0 1 1 1V25H8.5v-3.5a1 1 0 0 1 1-1h3V18a7.5 7.5 0 0 1-5.4-4.5A5 5 0 0 1 2.5 8.5V6a1 1 0 0 1 1-1H7zM7 7H4.5v1.5a3 3 0 0 0 2.6 3A7.6 7.6 0 0 1 7 10zm14 0v3a7.6 7.6 0 0 1-.1 1.5 3 3 0 0 0 2.6-3V7z'
 
 function change(entry) {
   if (entry.previousRank === null) return '<span class="change new">' + t.newEntry + '</span>'
@@ -479,14 +479,15 @@ function change(entry) {
 /** One row of a ranking: place, person with tier and movement, the ranked amount and the estimated cost. */
 function rankRow(entry, me, amount) {
   const movement = 'previousRank' in entry ? change(entry) : ''
-  return '<div class="trow' + (entry.login === me ? ' self' : '') + '"' + playerAction(entry) + '><span class="pos num">' + (entry.rank ?? '–') + '</span>' +
+  const place = entry.rank && entry.rank <= 3 ? trophy(entry.rank) : (entry.rank ?? '–')
+  return '<div class="trow' + (entry.login === me ? ' self' : '') + '"' + playerAction(entry) + '><span class="pos num">' + place + '</span>' +
     '<span class="who">' + avatar(entry.login, 28, entry.avatarUrl) + '<span class="who-text"><strong>' + esc(entry.login) + loginFlag(entry.country) +
     (entry.login === me ? '<span class="you">' + t.you + '</span>' : '') + '</strong>' +
     '<small>' + tierLabel(tierFor(entry.login)) + movement + '</small></span></span>' +
     '<span class="val num">' + amount + '</span><span class="val cost num">' + money(entry.cost) + '</span></div>'
 }
 
-/** Makes a podium place or a row open that person's card. */
+/** Makes a row open that person's card. */
 const playerAction = (entry) => ' data-action="player" data-value="' + esc(entry.login) + '" role="button" tabindex="0"'
 
 /** The board line of someone on the board shown, worldwide or the league's. */
@@ -634,7 +635,7 @@ function familyDropdown() {
   return dropdown('family', 'AI', families, state.prefs.family)
 }
 
-/** A board with its filters, period controls, podium and rows. */
+/** A board with its filters, period controls and rows. */
 function boardSection(board, filters, note) {
   const { prefs } = state
   const atCurrent = !board || board.periodTo >= todayUtc()
@@ -648,7 +649,6 @@ function boardSection(board, filters, note) {
   if (board) {
     const me = state.overview.account?.login
     if (board.entries.length === 0) boardParts.push('<div class="empty-text">' + t.emptyBoard + '</div>')
-    else if (board.entries.length >= 3) boardParts.push(podium(board.entries, me), rankTable(board, me))
     else boardParts.push(rankTable(board, me))
   }
   return '<section class="board">' + boardParts.join('') + '</section>'
@@ -1377,7 +1377,7 @@ document.addEventListener('keydown', (event) => {
     return render()
   }
   if (event.key === 'Escape' && (state.avatarPicker || state.accountPanel || state.leagueDialog || state.player || state.tierTable)) ACTIONS['overlay-close']()
-  // Rows, podium places and your own card act with Enter or Space too.
+  // Rows and your own card act with Enter or Space too.
   if ((event.key === 'Enter' || event.key === ' ') && event.target.getAttribute?.('role') === 'button' && event.target.dataset.action) {
     event.preventDefault()
     void ACTIONS[event.target.dataset.action]?.(event.target.dataset.value)
