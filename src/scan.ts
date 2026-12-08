@@ -4,10 +4,10 @@
 import { execFile, spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { createReadStream } from 'node:fs'
-import { mkdir, readdir, readFile, rename, stat, writeFile } from 'node:fs/promises'
+import { mkdir, open, readdir, readFile, rename, stat, writeFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { delimiter, join } from 'node:path'
+import { delimiter, dirname, join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import * as zlib from 'node:zlib'
 import { modelMaker, type Provider, type UsageRow } from './pricing'
@@ -34,7 +34,10 @@ type LedgerRow = [string, Provider, string, 0 | 1 | 2 | 3, number, number, numbe
 
 type Ledger = {
   rows: Record<string, LedgerRow>
+  /** How far each log has been read, in bytes; logs only grow, so the next read starts there. */
   files: Record<string, number>
+  /** Where each Codex log was when last read: its session, model and last usage line, for picking up after it. */
+  codexStates?: Record<string, [string, string, string]>
   /** Working directories already resolved to repositories. */
   cwds: string[]
   /** Shared git directories of those repositories. */
@@ -168,13 +171,49 @@ function usageLines(provider: Provider, path: string, ripgrep: string | null): A
   return createInterface({ input: child.stdout, crlfDelay: Infinity })
 }
 
-async function readLog(ledger: Ledger, provider: Provider, path: string, cwds: Set<string>, ripgrep: string | null): Promise<void> {
+/**
+ * The lines of a log from byte `from` on. A whole log is searched with ripgrep for the lines that can hold usage,
+ * which beats reading every line in Node; the end of a growing log is read directly, being small. A compressed log is
+ * written once, so it is always read whole.
+ */
+async function usageLinesFrom(provider: Provider, path: string, ripgrep: string | null, from: number): Promise<AsyncIterable<string>> {
+  if (from === 0 || path.endsWith('.zst')) return usageLines(provider, path, ripgrep)
+  return createInterface({ input: createReadStream(path, { encoding: 'utf8', start: await lineStart(path, from) }), crlfDelay: Infinity })
+}
+
+/**
+ * The start of the line holding byte `at`. The last read may have caught a line still being written; reading that
+ * line again whole is harmless, since every usage is keyed and counted once.
+ */
+async function lineStart(path: string, at: number): Promise<number> {
+  const file = await open(path, 'r')
+  try {
+    const chunk = Buffer.alloc(64 * 1024)
+    for (let end = at; end > 0 && at - end < 4 * 1024 * 1024; end -= chunk.length) {
+      const start = Math.max(0, end - chunk.length)
+      const { bytesRead } = await file.read(chunk, 0, end - start, start)
+      const newline = chunk.subarray(0, bytesRead).lastIndexOf(10)
+      if (newline >= 0) return start + newline + 1
+    }
+    return at
+  } finally {
+    await file.close()
+  }
+}
+
+async function readLog(ledger: Ledger, provider: Provider, path: string, cwds: Set<string>, ripgrep: string | null, readTo: number): Promise<void> {
   const pathDay = /\/(\d{4})\/(\d{2})\/(\d{2})\//.exec(path)?.slice(1, 4).join('-') ?? ''
-  const state: CodexFileState = { session: '', model: '', previous: '', pathDay }
-  for await (const line of usageLines(provider, path, ripgrep)) {
+  // A Codex log names its session and model once, near the top, so picking up partway needs them from the last read;
+  // a log last read by a version that did not keep them is read whole once more.
+  const saved = ledger.codexStates?.[path]
+  const from = provider === 'codex' && !saved ? 0 : readTo
+  const [session, model, previous] = (from > 0 && saved) || ['', '', '']
+  const state: CodexFileState = { session, model, previous, pathDay }
+  for await (const line of await usageLinesFrom(provider, path, ripgrep, from)) {
     if (provider === 'claude') readClaudeLine(ledger, line, cwds)
     else readCodexLine(ledger, line, state, cwds)
   }
+  if (provider === 'codex' && !path.endsWith('.zst')) (ledger.codexStates ??= {})[path] = [state.session, state.model, state.previous]
 }
 
 /**
@@ -255,8 +294,10 @@ async function asideFiles(modifiedAfter: number): Promise<{ path: string; size: 
  * the cached part and `output` takes in reasoning. Its maker's provider carries it: Claude models under Claude, Gemini
  * under Gemini, the rest under Codex, which is what most Aside replies are.
  */
-async function readAsideSession(ledger: Ledger, path: string, ripgrep: string | null): Promise<void> {
-  const lines = ripgrep
+async function readAsideSession(ledger: Ledger, path: string, ripgrep: string | null, from: number): Promise<void> {
+  const lines = from > 0
+    ? createInterface({ input: createReadStream(path, { encoding: 'utf8', start: await lineStart(path, from) }), crlfDelay: Infinity })
+    : ripgrep
     ? createInterface({ input: spawn(ripgrep, ['--no-config', '--no-messages', '-a', '-F', '-I', '--no-heading', '-N', '-e', '"totalTokens"', '--', path], { stdio: ['ignore', 'pipe', 'ignore'] }).stdout, crlfDelay: Infinity })
     : createInterface({ input: createReadStream(path, { encoding: 'utf8' }), crlfDelay: Infinity })
   for await (const line of lines) {
@@ -369,14 +410,54 @@ const run = (command: string, args: string[]): Promise<string> =>
     execFile(command, args, { maxBuffer: 64 * 1024 * 1024, timeout: 60_000 }, (error, stdout) => resolve(error ? '' : stdout))
   })
 
-/** The shared git directory of each folder, so a repository's worktrees are read once. */
+/**
+ * The shared git directory of each folder, so a repository's worktrees are read once. It is found on disk, from the
+ * .git in the folder or a parent, rather than by asking git: a long history names tens of thousands of folders, and
+ * starting git for each took many minutes.
+ */
 async function gitDirsOf(folders: string[]): Promise<string[]> {
+  const known = new Map<string, string | null>()
   const found = new Set<string>()
   for (const folder of folders) {
-    const gitDir = (await run('git', ['-C', folder, 'rev-parse', '--path-format=absolute', '--git-common-dir'])).trim()
+    const gitDir = await commonGitDir(folder, known)
     if (gitDir) found.add(gitDir)
   }
   return [...found]
+}
+
+/** The shared git directory of the repository holding `folder`, or null; `known` remembers the folders already looked at. */
+async function commonGitDir(folder: string, known: Map<string, string | null>): Promise<string | null> {
+  const looked: string[] = []
+  let gitDir: string | null = null
+  for (let dir = resolve(folder); ; dir = dirname(dir)) {
+    if (known.has(dir)) {
+      gitDir = known.get(dir)!
+      break
+    }
+    looked.push(dir)
+    const dotGit = join(dir, '.git')
+    const info = await stat(dotGit).catch(() => null)
+    if (info?.isDirectory()) {
+      gitDir = dotGit
+      break
+    }
+    if (info?.isFile()) {
+      gitDir = await linkedGitDir(dir, dotGit)
+      break
+    }
+    if (dirname(dir) === dir) break
+  }
+  for (const dir of looked) known.set(dir, gitDir)
+  return gitDir
+}
+
+/** A worktree's or submodule's .git file names its own git directory; a worktree's has a commondir file naming the shared one. */
+async function linkedGitDir(dir: string, dotGit: string): Promise<string | null> {
+  const pointer = /^gitdir: (.+)$/m.exec(await readFile(dotGit, 'utf8').catch(() => ''))?.[1]?.trim()
+  if (!pointer) return null
+  const own = resolve(dir, pointer)
+  const common = (await readFile(join(own, 'commondir'), 'utf8').catch(() => '')).trim()
+  return common ? resolve(own, common) : own
 }
 
 /** Commit ids authored by each repository's configured git email inside the window, as day -> 16-hex ids. */
@@ -527,11 +608,14 @@ async function scanOnce(): Promise<ScanResult> {
   const readNext = async (): Promise<void> => {
     while (next < changed.length && Date.now() < deadline) {
       const [path, file] = changed[next++]!
+      // A log that grew is read from where the last read stopped; one that shrank was rewritten and is read whole.
+      const read = ledger.files[path] ?? 0
+      const from = read < file.size ? read : 0
       const reading = aside.has(path)
-        ? readAsideSession(ledger, path, ripgrep)
+        ? readAsideSession(ledger, path, ripgrep, from)
         : file.provider === 'gemini' || file.provider === 'qwen'
           ? readGeminiSession(ledger, file.provider, path)
-          : readLog(ledger, file.provider, path, cwds, ripgrep)
+          : readLog(ledger, file.provider, path, cwds, ripgrep, from)
       await reading.catch(() => undefined)
       ledger.files[path] = file.size
       finished += 1
@@ -548,6 +632,7 @@ async function scanOnce(): Promise<ScanResult> {
   // Only after a complete pass: an interrupted one still needs the unread files listed.
   const pendingFiles = changed.length - finished
   if (pendingFiles === 0) for (const path of Object.keys(ledger.files)) if (!listed.has(path)) delete ledger.files[path]
+  if (pendingFiles === 0) for (const path of Object.keys(ledger.codexStates ?? {})) if (!listed.has(path)) delete ledger.codexStates![path]
   const keepDay = utcDay(now - KEEP_DAYS * DAY_MS)
   for (const [key, row] of Object.entries(ledger.rows)) if (row[0] < keepDay) delete ledger.rows[key]
 
