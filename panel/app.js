@@ -218,8 +218,6 @@ function tierLabel(tier) {
 
 // ---- Record ----
 
-/** A day card is blue when the rank is in the top half of that day's board, red otherwise. */
-const isHigh = (rank, participants) => rank <= Math.ceil(participants / 2)
 /** History and season boards are kept per board: the worldwide one, or a league's. */
 const boardKey = (league) => (league ? 'league:' + league.id : 'all')
 const recordKey = () => boardKey(state.prefs.record === 'league' ? currentLeague() : null)
@@ -324,32 +322,16 @@ function matchesOf(days, overview) {
   return list.reverse()
 }
 
-/** Boards up to this size get a bar per rank; larger ones only the figures. */
-const HISTOGRAM_MAX = 10
-
 function summaryCard(matches) {
   const played = matches.filter((match) => match.mine)
   const head = '<h2>' + t.recentDays(HISTORY_DAYS) + '<small>' + t.daysPlayed(played.length) + '</small></h2>'
   if (played.length === 0) return '<section class="card">' + head + '<div class="empty-text">' + t.noRecord + '</div></section>'
-  const ranks = played.map((match) => match.mine.rank)
-  const firsts = ranks.filter((rank) => rank === 1).length
-  const average = ranks.reduce((sum, rank) => sum + rank, 0) / ranks.length
+  const firsts = played.filter((match) => match.mine.rank === 1).length
   const spent = played.reduce((sum, match) => sum + match.mine.tokens, 0)
   const cost = matches.reduce((sum, match) => sum + rankSplit(match.usage?.families).reduce((total, part) => total + part.cost, 0), 0)
   const figure = (label, value) => '<div><small>' + label + '</small><span class="num">' + value + '</span></div>'
-  const size = Math.max(...played.map((match) => match.board.participants))
-  let histogram = ''
-  if (size <= HISTOGRAM_MAX) {
-    const buckets = Array.from({ length: size }, (_, index) => ranks.filter((rank) => rank === index + 1).length)
-    const peak = Math.max(...buckets)
-    histogram = '<div class="hist" aria-hidden="true">' + buckets.map((times, index) =>
-      '<span title="' + esc(rankText(index + 1) + ' · ' + times) + '"><i class="' + (isHigh(index + 1, size) ? '' : 'low') + '" style="height:' +
-      Math.max(4, (times / peak) * 100) + '%"></i><em>' + (index + 1) + '</em></span>').join('') + '</div>'
-  }
   return '<section class="card">' + head + '<div class="sum-figures">' + figure(t.tokens, tokens(spent)) + figure(t.cost, money(cost)) +
-    figure(t.averageRankTitle, average.toFixed(1)) + '</div>' +
-    '<div class="sum-line"><p><b>' + t.firsts(firsts) + '</b> · ' + t.bestRank(Math.min(...ranks)) + '</p>' + histogram + '</div>' +
-    '<p class="card-note">' + t.dayColors + '</p></section>'
+    figure(t.firstsTitle, count(firsts)) + '</div></section>'
 }
 
 /** The three people the user is most evenly matched with, comparing daily tokens on days both ranked. */
@@ -396,10 +378,9 @@ function matchHistory(matches, label) {
     if (week.start === thisWeek) title = t.thisWeek
     else if (week.start === shiftDay(thisWeek, -7)) title = t.lastWeek
     const played = week.matches.filter((match) => match.mine)
-    const average = played.reduce((sum, match) => sum + match.mine.rank, 0) / Math.max(1, played.length)
     const firsts = played.filter((match) => match.mine.rank === 1).length
     return '<div class="week"><div class="week-head"><strong>' + title + '</strong>' +
-      (played.length > 0 ? '<span class="num">' + t.weekSummary(played.length, firsts, average.toFixed(1)) + '</span>' : '') + '</div>' +
+      (played.length > 0 ? '<span class="num">' + t.weekSummary(played.length, firsts) + '</span>' : '') + '</div>' +
       week.matches.map((match) => matchCard(match, label)).join('') + '</div>'
   }).join('')
 }
@@ -436,7 +417,7 @@ function matchCard(match, label) {
         '<span>' + esc(entry.login) + '</span></span></td><td><span class="bar" aria-hidden="true"><i style="width:' + (entry.tokens / peak) * 100 + '%"></i></span>' +
         tokens(entry.tokens) + '</td><td>' + count(entry.commits) + '</td></tr>').join('') + '</tbody></table></div>'
   }
-  return '<article class="match' + (isHigh(mine.rank, board.participants) ? '' : ' low') + '" title="' + esc(t.of(count(board.participants)) + ' ' + rankText(mine.rank)) + '">' +
+  return '<article class="match" title="' + esc(t.of(count(board.participants)) + ' ' + rankText(mine.rank)) + '">' +
     '<div class="m-left"><span class="mode">' + esc(label) + '</span>' + left +
     '<span class="place num">' + rankText(mine.rank) + '</span>' + date + '</div>' +
     '<div class="m-main">' + model + '<div><div class="tokens num">' + tokens(mine.tokens) + '<small>' + t.tokens + '</small></div>' +
