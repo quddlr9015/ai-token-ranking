@@ -63,6 +63,8 @@ const state = {
   confirmingDelete: false,
   /** Whether the profile picture window is open over the Usage tab. */
   avatarPicker: false,
+  /** Whether the account window (username, sign-ins, sign out) is open over the Usage tab. */
+  accountPanel: false,
   /** The username being typed in Settings, kept across redraws; null shows the account's. */
   loginDraft: null,
   loginError: null,
@@ -236,7 +238,8 @@ function profileHeader(overview) {
   return '<section class="profile">' + emblem(tierFor(account.login), 150, 'ghost') +
     '<div class="p-row"><button class="avatar-edit avatar-drop" data-action="avatar-picker" title="' + esc(t.avatarTitle + ' · ' + t.avatarDrop) + '" aria-label="' + esc(t.avatarTitle) + '">' +
     avatar(account.login, 64, account.avatarUrl) + '<span class="avatar-edit-badge">' + icon('pencil', 12) + '</span></button>' +
-    '<div class="p-text"><div class="p-name">' + esc(account.login) + ownFlag + '</div>' +
+    '<div class="p-text"><div class="p-name">' + esc(account.login) + ownFlag +
+    '<button class="icon-button p-account" data-action="account-panel" aria-label="' + esc(t.accountSettings) + '" title="' + esc(t.accountSettings) + '">' + icon('settings', 15) + '</button></div>' +
     (seasons ? '<div class="seasons">' + seasons + '</div>' : '') + '</div></div>' +
     '<div class="update-row"><button class="update" data-action="refresh"' + (busy ? ' disabled aria-busy="true"' : '') + '>' +
     icon('refresh', 13) + (busy ? t.updating : t.updateRecord) + '</button>' +
@@ -364,7 +367,7 @@ function codeCard(signIn) {
 /** Asks an account whose username the server made up to pick one; Settings has the field itself. */
 function loginPrompt(overview) {
   const account = overview.account
-  if (account?.loginSource !== 'generated' || state.prefs.tab === 'settings') return ''
+  if (account?.loginSource !== 'generated' || state.accountPanel) return ''
   return '<div class="notice accent"><div class="title">' + t.loginPromptTitle + '</div><div class="small">' + esc(t.loginPromptBody(account.login)) + '</div>' +
     '<div class="actions"><button class="button primary" data-action="choose-login">' + t.chooseLogin + '</button></div></div>'
 }
@@ -663,7 +666,7 @@ function applyTheme() {
   else document.documentElement.dataset.theme = state.prefs.theme
 }
 
-/** The account's name and the username others see; the picture is changed from the Usage tab. */
+/** The account's last upload and the username others see, in the account window. */
 function profileCard(overview) {
   const account = overview.account
   const draft = state.loginDraft ?? account.login
@@ -696,9 +699,22 @@ function avatarPicker() {
     '<div class="muted small">' + t.avatarHint + '</div></div></div>'
 }
 
+/** The account window over the Usage tab: the username, the sign-ins, and signing out or deleting the account. */
+function accountPanel(overview) {
+  const deleteButtons = state.confirmingDelete
+    ? '<div class="small">' + t.deleteWarning + '</div><div class="buttons"><button class="button danger solid" data-action="delete-confirm">' + t.confirmDelete + '</button>' +
+      '<button class="button ghost" data-action="delete-cancel">' + t.cancel + '</button></div>'
+    : '<div class="buttons"><button class="button" data-action="signout">' + t.signOut + '</button><button class="button danger" data-action="delete">' + t.deleteData + '</button></div>'
+  return '<div class="picker-backdrop"><div class="picker account-panel" role="dialog" aria-modal="true" aria-label="' + esc(t.accountSettings) + '">' +
+    '<div class="picker-head">' + t.accountSettings +
+    '<button class="icon-button" data-action="overlay-close" aria-label="' + t.close + '">' + icon('close', 15) + '</button></div>' +
+    profileCard(overview) + connectionsCard(overview) + '<div class="picker-divider"></div>' + deleteButtons + '</div></div>'
+}
+
 /** The window open over the current tab, if any. */
 function overlay() {
   if (state.avatarPicker && state.prefs.tab === 'usage' && state.overview.account) return avatarPicker()
+  if (state.accountPanel && state.prefs.tab === 'usage' && state.overview.account) return accountPanel(state.overview)
   if (state.leagueDialog && state.prefs.tab === 'ranking') return leagueDialog()
   return ''
 }
@@ -751,19 +767,13 @@ function settingsTab(overview) {
   const account = overview.account
   const appGroup = groupTitle(t.groupApp) + '<section class="stack">' + setting('toggle-alerts', t.alerts, t.alertsDetail, overview.alerts) + themeSetting() + languageSetting() + '</section>'
   if (!account) return signInCard(overview) + appGroup + notice(t.privacyTitle, t.privacy)
-  const deleteButtons = state.confirmingDelete
-    ? '<button class="button danger solid" data-action="delete-confirm">' + t.confirmDelete + '</button><button class="button ghost" data-action="delete-cancel">' + t.cancel + '</button>'
-    : '<button class="button danger" data-action="delete">' + t.deleteData + '</button>'
   return publicPreview(overview) +
     groupTitle(t.groupVisibility) + '<section class="stack">' +
     setting('toggle-listed', t.listed, t.listedDetail, account.listed) +
     setting('toggle-commits', t.shareCommits, t.shareCommitsDetail, account.shareCommits) +
     setting('toggle-country', t.shareCountry, t.shareCountryDetail(account.country ? flag(account.country) + ' ' + esc(countryName(account.country)) : t.unknownCountry), account.shareCountry) +
     setting('toggle-flag', t.showFlag, t.showFlagDetail, account.showFlag && account.shareCountry, !account.shareCountry) + '</section>' +
-    appGroup +
-    groupTitle(t.account) + profileCard(overview) + connectionsCard(overview) +
-    notice(t.privacyTitle, t.privacy) +
-    '<div class="buttons"><button class="button" data-action="signout">' + t.signOut + '</button>' + deleteButtons + '</div>'
+    appGroup + notice(t.privacyTitle, t.privacy)
 }
 
 // ---- World map ----
@@ -1160,9 +1170,11 @@ const ACTIONS = {
     return run('identity.remove', { provider: value.slice(0, slash), subject: value.slice(slash + 1) })
   },
   'choose-login': () => {
-    choose({ tab: 'settings' })
+    state.accountPanel = true
+    choose({ tab: 'usage' })
     document.getElementById('login-input')?.focus()
   },
+  'account-panel': () => { state.accountPanel = true; render() },
   'toggle-listed': () => run('account.set', { listed: !state.overview.account.listed }),
   'toggle-commits': () => run('account.set', { shareCommits: !state.overview.account.shareCommits }),
   'toggle-country': () => run('account.set', { shareCountry: !state.overview.account.shareCountry }),
@@ -1172,6 +1184,8 @@ const ACTIONS = {
   'avatar-picker': () => { state.avatarPicker = true; render() },
   'overlay-close': () => {
     state.avatarPicker = false
+    state.accountPanel = false
+    state.confirmingDelete = false
     state.leagueDialog = null
     render()
   },
@@ -1185,10 +1199,17 @@ const ACTIONS = {
   'league-leave': () => { state.confirmingLeave = true; render() },
   'league-leave-cancel': () => { state.confirmingLeave = false; render() },
   'league-leave-confirm': () => leaveLeague(),
-  signout: () => run('auth.signOut'),
+  signout: () => {
+    state.accountPanel = false
+    return run('auth.signOut')
+  },
   delete: () => { state.confirmingDelete = true; render() },
   'delete-cancel': () => { state.confirmingDelete = false; render() },
-  'delete-confirm': () => { state.confirmingDelete = false; return run('account.delete') }
+  'delete-confirm': () => {
+    state.confirmingDelete = false
+    state.accountPanel = false
+    return run('account.delete')
+  }
 }
 
 document.addEventListener('click', (event) => {
@@ -1248,7 +1269,7 @@ document.addEventListener('submit', (event) => {
 })
 
 document.addEventListener('keydown', (event) => {
-  if (event.key === 'Escape' && (state.avatarPicker || state.leagueDialog)) ACTIONS['overlay-close']()
+  if (event.key === 'Escape' && (state.avatarPicker || state.accountPanel || state.leagueDialog)) ACTIONS['overlay-close']()
 })
 
 // A picture dropped on your own picture in Settings becomes the uploaded one.
